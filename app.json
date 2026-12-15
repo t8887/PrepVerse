@@ -12,11 +12,38 @@
     },
     "plugins": [
       "expo-router",
-      ["expo-sqlite", { "withSQLiteVecExtension": true }],
+      [
+        "expo-sqlite",
+        {
+          "withSQLiteVecExtension": true
+        }
+      ],
       "expo-secure-store",
-      "expo-font",
-      ["expo-build-properties", { "android": { "minSdkVersion": 26 } }]
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./assets/fonts/EBGaramond-Regular.ttf",
+            "./assets/fonts/EBGaramond-SemiBold.ttf",
+            "./assets/fonts/InstrumentSans-Regular.ttf",
+            "./assets/fonts/InstrumentSans-Medium.ttf",
+            "./assets/fonts/InstrumentSans-SemiBold.ttf",
+            "./assets/fonts/GeistMono-Regular.ttf",
+            "./assets/fonts/GeistMono-Medium.ttf"
+          ]
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 26
+          }
+        }
+      ]
     ],
-    "experiments": { "typedRoutes": true }
+    "experiments": {
+      "typedRoutes": true
+    }
   }
 }
