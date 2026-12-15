@@ -9,3 +9,6 @@ export type { Status } from './StatusPill';
 export { Tag } from './Tag';
 export { ErrorState } from './ErrorState';
 export { Sheet } from './Sheet';
+export { SearchField } from './SearchField';
+export { Chip } from './Chip';
+export { EmptyState } from './EmptyState';

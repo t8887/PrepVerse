@@ -2,7 +2,7 @@ import { Tabs } from 'expo-router';
 import { useTheme } from '../../src/theme/useTheme';
 import { fontFamily, fontSize, space } from '../../src/theme/tokens';
 
-/** Bottom-tab navigator. Search/Ask/Review screens are added in later tasks. */
+/** Bottom-tab navigator. Ask/Review screens are added in later tasks. */
 export default function TabsLayout() {
   const { roles } = useTheme();
   return (
@@ -23,6 +23,7 @@ export default function TabsLayout() {
     >
       <Tabs.Screen name="index" options={{ title: 'Today' }} />
       <Tabs.Screen name="library" options={{ title: 'Library' }} />
+      <Tabs.Screen name="search" options={{ title: 'Search' }} />
     </Tabs>
   );
 }
