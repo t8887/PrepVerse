@@ -1,8 +1,8 @@
 import { useFonts } from 'expo-font';
-import { Redirect, Stack, useRootNavigationState } from 'expo-router';
+import { Stack, useRootNavigationState, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { disableExecuTorchTelemetry } from '../src/platform/execuTorchTelemetry';
 import { useDbState, DbProvider } from '../src/db/DbProvider';
 import { metaRepo } from '../src/db/repositories/meta';
@@ -15,21 +15,34 @@ void SplashScreen.preventAutoHideAsync();
 disableExecuTorchTelemetry();
 
 /**
- * Checks whether a first sync has ever completed and redirects to /onboarding
- * if not. Only runs once the DB is ready and the navigator is mounted.
+ * Checks whether a first sync has ever completed and imperatively navigates
+ * to /onboarding if not. Uses a ref so the redirect fires exactly once —
+ * a declarative <Redirect> would re-trigger on every navState key change,
+ * causing an infinite update loop.
  */
 function OnboardingGate() {
   const dbState = useDbState();
   const navState = useRootNavigationState();
-  const [synced, setSynced] = useState<boolean | null>(null);
+  const router = useRouter();
+  const redirected = useRef(false);
 
   useEffect(() => {
-    if (dbState.status !== 'ready' || !navState?.key) return;
-    metaRepo.get(dbState.db, 'synced_commit').then((v) => setSynced(v !== null)).catch(() => setSynced(false));
-  }, [dbState, navState?.key]);
+    if (dbState.status !== 'ready' || !navState?.key || redirected.current) return;
+    metaRepo.get(dbState.db, 'synced_commit')
+      .then((v) => {
+        if (v === null && !redirected.current) {
+          redirected.current = true;
+          router.replace('/onboarding');
+        }
+      })
+      .catch(() => {
+        if (!redirected.current) {
+          redirected.current = true;
+          router.replace('/onboarding');
+        }
+      });
+  }, [dbState, navState?.key, router]);
 
-  // Redirect to onboarding only once we know the answer
-  if (synced === false) return <Redirect href="/onboarding" />;
   return null;
 }
 
