@@ -8,12 +8,14 @@ import {
   Text,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ChunkKind } from '../../src/content/types';
 import { useDbState } from '../../src/db/DbProvider';
 import { recentSearchesRepo } from '../../src/db/repositories/recentSearches';
 import { parseSnippet } from '../../src/search/snippet';
 import { search } from '../../src/search/searchService';
 import type { FileGroup, SearchHit } from '../../src/search/searchService';
+import { hitLocation, cleanTableSnippet, lastHeading } from '../../src/search/hitLocation';
 import { radius, space } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
 import {
@@ -64,12 +66,10 @@ function SnippetText({ raw }: { raw: string }) {
 
 function HitRow({ hit, onPress }: { hit: SearchHit; onPress: () => void }) {
   const { roles } = useTheme();
-  const pathParts = hit.path.split('/');
-  const folder = pathParts[0] ?? '';
-  const file = pathParts.slice(1).join('/');
-  const sub = [folder, file, hit.headingPath, `line ${hit.line}`]
-    .filter(Boolean)
-    .join(' › ');
+  const firstLine = hit.kind === 'qa'
+    ? (hit.headingPath || hit.title)
+    : (hit.headingPath ? lastHeading(hit.headingPath) : hit.title);
+  const rawSnippet = hit.kind === 'table' ? cleanTableSnippet(hit.snippet) : hit.snippet;
 
   return (
     <Pressable
@@ -81,12 +81,12 @@ function HitRow({ hit, onPress }: { hit: SearchHit; onPress: () => void }) {
       ]}
     >
       <AppText numberOfLines={2} style={{ color: roles.text }}>
-        {hit.headingPath || hit.title}
+        {firstLine}
       </AppText>
       <MonoLabel style={{ color: roles.textMuted }}>
-        {sub}
+        {hitLocation(hit)}
       </MonoLabel>
-      <SnippetText raw={hit.snippet} />
+      <SnippetText raw={rawSnippet} />
     </Pressable>
   );
 }
@@ -177,6 +177,7 @@ export default function SearchScreen() {
   const { roles } = useTheme();
   const router = useRouter();
   const dbState = useDbState();
+  const insets = useSafeAreaInsets();
 
   const [rawInput, setRawInput] = useState('');
   const [query, setQuery] = useState('');
@@ -299,7 +300,7 @@ export default function SearchScreen() {
   return (
     <View style={[styles.screen, { backgroundColor: roles.bg }]}>
       {/* Search field */}
-      <View style={[styles.header, { borderBottomColor: roles.border }]}>
+      <View style={[styles.header, { borderBottomColor: roles.border, paddingTop: insets.top + space[4] }]}>
         <SearchField
           value={rawInput}
           onChangeText={setRawInput}

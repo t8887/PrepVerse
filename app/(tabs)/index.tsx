@@ -7,12 +7,14 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDbState } from '../../src/db/DbProvider';
 import type { CardRow } from '../../src/db/repositories/cards';
 import { metaRepo } from '../../src/db/repositories/meta';
 import { progressRepo } from '../../src/db/repositories/progress';
 import { createDeviceSyncDeps } from '../../src/sync/syncRuntime';
 import { runSync } from '../../src/sync/syncRunner';
+import { displayTitle } from '../../src/content/displayTitle';
 import { radius, space } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
 import { AppText } from '../../src/ui';
@@ -22,11 +24,6 @@ import { AppText } from '../../src/ui';
 function fmtDate(iso: string): string {
   const d = new Date(iso);
   return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-}
-
-function fmtPath(path: string): string {
-  const parts = path.split('/');
-  return parts.at(-1)?.replace(/-/g, ' ').replace(/\.md$/, '') ?? path;
 }
 
 /** Deterministic "question of the day": picks a card offset by day-of-year. */
@@ -64,7 +61,7 @@ function SectionCard({ title, children }: { title: string; children: React.React
 // ─── Today screen ─────────────────────────────────────────────────────────────
 
 interface TodayData {
-  lastNote: { path: string; readPct: number } | null;
+  lastNote: { path: string; readPct: number; title: string } | null;
   dailyCard: CardRow | null;
   syncedCommit: string | null;
   syncedAt: string | null;
@@ -75,6 +72,7 @@ export default function Today() {
   const { roles } = useTheme();
   const router = useRouter();
   const dbState = useDbState();
+  const insets = useSafeAreaInsets();
   const [data, setData] = useState<TodayData | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [showAnswer, setShowAnswer] = useState(false);
@@ -97,12 +95,17 @@ export default function Today() {
       metaRepo.get(db, 'synced_at'),
     ]);
 
-    setData({
-      lastNote: recent[0] ? { path: recent[0].path, readPct: recent[0].read_pct } : null,
-      dailyCard: card,
-      syncedCommit: synced,
-      syncedAt,
-    });
+    let lastNote: TodayData['lastNote'] = null;
+    if (recent[0]) {
+      const fileRow = await db.get<{ title: string }>('SELECT title FROM files WHERE path = ?', [recent[0].path]);
+      lastNote = {
+        path: recent[0].path,
+        readPct: recent[0].read_pct,
+        title: displayTitle(recent[0].path, fileRow?.title),
+      };
+    }
+
+    setData({ lastNote, dailyCard: card, syncedCommit: synced, syncedAt });
     setShowAnswer(false);
   }, [dbState, router]);
 
@@ -118,7 +121,7 @@ export default function Today() {
 
   if (dbState.status === 'loading') {
     return (
-      <View style={[styles.screen, { backgroundColor: roles.bg }]}>
+      <View style={[styles.screen, { backgroundColor: roles.bg, paddingTop: insets.top }]}>
         <AppText tone="muted">Loading…</AppText>
       </View>
     );
@@ -131,7 +134,7 @@ export default function Today() {
   return (
     <ScrollView
       style={{ backgroundColor: roles.bg }}
-      contentContainerStyle={styles.list}
+      contentContainerStyle={[styles.list, { paddingTop: insets.top + space[4] }]}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -162,7 +165,7 @@ export default function Today() {
             }}
             style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
           >
-            <AppText style={styles.noteTitle}>{fmtPath(data.lastNote.path)}</AppText>
+            <AppText style={styles.noteTitle}>{data.lastNote.title}</AppText>
             <AppText tone="muted">{Math.round(data.lastNote.readPct)}% read</AppText>
           </Pressable>
         </SectionCard>
@@ -214,7 +217,7 @@ export default function Today() {
 const styles = StyleSheet.create({
   screen: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   list: {
-    padding: space[4],
+    paddingHorizontal: space[4],
     gap: space[4],
     paddingBottom: space[12],
   },

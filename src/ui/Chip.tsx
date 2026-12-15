@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet } from 'react-native';
 import { useTheme } from '../theme/useTheme';
-import { fontFamily, fontSize, radius, space } from '../theme/tokens';
+import { fontFamily, fontSize, lineHeight, radius, space } from '../theme/tokens';
 import { AppText } from './AppText';
 
 interface Props {
@@ -56,5 +56,7 @@ const styles = StyleSheet.create({
   label: {
     fontFamily: fontFamily.bodyMedium,
     fontSize: fontSize.sm,
+    lineHeight: Math.round(fontSize.sm * lineHeight.body),
+    includeFontPadding: false,
   },
 });

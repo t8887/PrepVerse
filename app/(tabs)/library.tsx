@@ -8,6 +8,7 @@ import {
   Switch,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDbState } from '../../src/db/DbProvider';
 import type { FolderSummary } from '../../src/db/repositories/library';
 import { libraryRepo } from '../../src/db/repositories/library';
@@ -60,6 +61,7 @@ export default function Library() {
   const { roles } = useTheme();
   const router = useRouter();
   const dbState = useDbState();
+  const insets = useSafeAreaInsets();
   const [folders, setFolders] = useState<FolderSummary[]>([]);
   const [showPrivate, setShowPrivate] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -108,7 +110,7 @@ export default function Library() {
   return (
     <View style={{ flex: 1, backgroundColor: roles.bg }}>
       {/* Header row */}
-      <View style={[styles.header, { borderBottomColor: roles.border }]}>
+      <View style={[styles.header, { borderBottomColor: roles.border, paddingTop: insets.top + 12 }]}>
         <AppText variant="title">Library</AppText>
         <View style={styles.toggle}>
           <AppText variant="sm" tone="muted">

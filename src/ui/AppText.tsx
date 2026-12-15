@@ -73,7 +73,7 @@ export function AppText({
     <Text
       maxFontSizeMultiplier={CAPPED.includes(variant) ? maxDisplayFontScale : undefined}
       {...rest}
-      style={[VARIANTS[variant], { color }, style]}
+      style={[{ includeFontPadding: false }, VARIANTS[variant], { color }, style]}
     />
   );
 }

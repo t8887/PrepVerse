@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router';
-import { ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSettings, updateSettings } from '../../src/settings/settingsStore';
 import { radius, space } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
@@ -18,10 +19,14 @@ function SettingsRow({
 }) {
   const { roles } = useTheme();
   return (
-    <View
-      style={[
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      accessibilityRole={onPress ? 'button' : undefined}
+      style={({ pressed }) => [
         styles.row,
         {
+          backgroundColor: onPress && pressed ? roles.accentTint : 'transparent',
           borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth,
           borderBottomColor: roles.border,
         },
@@ -29,7 +34,7 @@ function SettingsRow({
     >
       <AppText style={{ flex: 1 }}>{label}</AppText>
       {right}
-    </View>
+    </Pressable>
   );
 }
 
@@ -51,9 +56,24 @@ export default function SettingsScreen() {
   const { roles } = useTheme();
   const router = useRouter();
   const settings = useSettings();
+  const insets = useSafeAreaInsets();
 
   return (
-    <ScrollView style={{ backgroundColor: roles.bg }} contentContainerStyle={styles.list}>
+    <ScrollView
+      style={{ backgroundColor: roles.bg }}
+      contentContainerStyle={[styles.list, { paddingTop: insets.top + space[4] }]}
+    >
+      {/* Back button */}
+      <Pressable
+        onPress={() => router.back()}
+        hitSlop={8}
+        accessibilityRole="button"
+        accessibilityLabel="Back"
+        style={styles.backBtn}
+      >
+        <AppText tone="accent">← Back</AppText>
+      </Pressable>
+
       <AppText variant="title" style={styles.heading}>Settings</AppText>
 
       {/* Appearance */}
@@ -106,7 +126,7 @@ export default function SettingsScreen() {
           }
         />
         <SettingsRow
-          label="Sync settings →"
+          label="Sync settings"
           last
           onPress={() => router.push('/settings/sync' as never)}
           right={<AppText tone="muted">›</AppText>}
@@ -117,7 +137,7 @@ export default function SettingsScreen() {
       <GroupLabel label="AI" />
       <GroupCard>
         <SettingsRow
-          label="Models →"
+          label="Models"
           last
           onPress={() => router.push('/settings/models' as never)}
           right={<AppText tone="muted">›</AppText>}
@@ -134,7 +154,8 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  list: { padding: space[4], gap: space[2], paddingBottom: space[12] },
+  list: { paddingHorizontal: space[4], gap: space[2], paddingBottom: space[12] },
+  backBtn: { marginBottom: space[2] },
   heading: { marginBottom: space[2] },
   groupLabel: {
     marginTop: space[2],

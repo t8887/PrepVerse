@@ -1,6 +1,7 @@
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDbState } from '../../src/db/DbProvider';
 import { metaRepo } from '../../src/db/repositories/meta';
 import { useSettings, updateSettings } from '../../src/settings/settingsStore';
@@ -23,6 +24,8 @@ function Row({ label, value }: { label: string; value: string }) {
 /** Sync sub-screen: last commit, last sync time, Sync now, Auto-sync toggle. */
 export default function SyncSettingsScreen() {
   const { roles } = useTheme();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
   const dbState = useDbState();
   const settings = useSettings();
   const [commit, setCommit] = useState<string | null>(null);
@@ -53,7 +56,19 @@ export default function SyncSettingsScreen() {
   }
 
   return (
-    <ScrollView style={{ backgroundColor: roles.bg }} contentContainerStyle={styles.list}>
+    <ScrollView
+      style={{ backgroundColor: roles.bg }}
+      contentContainerStyle={[styles.list, { paddingTop: insets.top + space[4] }]}
+    >
+      <Pressable
+        onPress={() => router.back()}
+        hitSlop={8}
+        accessibilityRole="button"
+        accessibilityLabel="Back"
+        style={styles.backBtn}
+      >
+        <AppText tone="accent">← Back</AppText>
+      </Pressable>
       <AppText variant="title" style={styles.heading}>Sync</AppText>
 
       {commit ? (
@@ -106,7 +121,8 @@ export default function SyncSettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  list: { padding: space[4], gap: space[4], paddingBottom: space[12] },
+  list: { paddingHorizontal: space[4], gap: space[4], paddingBottom: space[12] },
+  backBtn: { marginBottom: space[2] },
   heading: { marginBottom: space[2] },
   card: {
     borderRadius: radius.md,

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, type AppStateStatus, ScrollView, StyleSheet, View } from 'react-native';
+import { AppState, type AppStateStatus, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
 import { useDbState } from '../../src/db/DbProvider';
 import { chunksRepo } from '../../src/db/repositories';
 import { loadEmbedder, disposeEmbedder } from '../../src/ai/ExecuTorchEmbedder';
@@ -19,6 +21,8 @@ type JobState =
 /** Settings › Models — download and embedding progress for AI models. */
 export default function ModelsScreen() {
   const { roles } = useTheme();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
   const dbState = useDbState();
 
   const [totalChunks, setTotalChunks] = useState<number | null>(null);
@@ -101,7 +105,19 @@ export default function ModelsScreen() {
   const isRunning = jobState.kind === 'loading' || jobState.kind === 'running';
 
   return (
-    <ScrollView style={{ backgroundColor: roles.bg }} contentContainerStyle={styles.list}>
+    <ScrollView
+      style={{ backgroundColor: roles.bg }}
+      contentContainerStyle={[styles.list, { paddingTop: insets.top + space[4] }]}
+    >
+      <Pressable
+        onPress={() => router.back()}
+        hitSlop={8}
+        accessibilityRole="button"
+        accessibilityLabel="Back"
+        style={styles.backBtn}
+      >
+        <AppText tone="accent">← Back</AppText>
+      </Pressable>
       <AppText variant="title" style={styles.heading}>Models</AppText>
 
       <View style={[styles.card, { backgroundColor: roles.surface, borderColor: roles.border }]}>
@@ -130,7 +146,8 @@ export default function ModelsScreen() {
 }
 
 const styles = StyleSheet.create({
-  list: { padding: space[4], gap: space[4], paddingBottom: space[12] },
+  list: { paddingHorizontal: space[4], gap: space[4], paddingBottom: space[12] },
+  backBtn: { marginBottom: space[2] },
   heading: { marginBottom: space[2] },
   card: {
     borderRadius: radius.md,
