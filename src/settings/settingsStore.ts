@@ -1,0 +1,49 @@
+import { MMKV } from 'react-native-mmkv';
+import { create } from 'zustand';
+import { persist, createJSONStorage } from 'zustand/middleware';
+
+/** MMKV instance used for settings persistence. */
+const storage = new MMKV({ id: 'prepverse.settings' });
+
+/** Zustand storage adapter backed by MMKV (§15). */
+const mmkvStorage = createJSONStorage(() => ({
+  getItem: (key: string) => storage.getString(key) ?? null,
+  setItem: (key: string, value: string) => storage.set(key, value),
+  removeItem: (key: string) => storage.delete(key),
+}));
+
+/** All user-configurable settings (§15). */
+export interface Settings {
+  theme: 'system' | 'dark' | 'light';
+  showPrivate: boolean;
+  autoSyncWifi: boolean;
+  newCardsPerDay: number;
+  reminderTime: string | null;
+  defaultGenerator: string | null;
+  includeMeta: boolean;
+  allowMobileDataDownloads: boolean;
+}
+
+const defaults: Settings = {
+  theme: 'system',
+  showPrivate: true,
+  autoSyncWifi: true,
+  newCardsPerDay: 15,
+  reminderTime: null,
+  defaultGenerator: null,
+  includeMeta: false,
+  allowMobileDataDownloads: false,
+};
+
+/** Zustand settings store, persisted to MMKV. */
+export const useSettings = create<Settings>()(
+  persist(() => ({ ...defaults }), {
+    name: 'prepverse.settings',
+    storage: mmkvStorage,
+  }),
+);
+
+/** Convenience setter — merges a partial update into the store. */
+export function updateSettings(partial: Partial<Settings>): void {
+  useSettings.setState(partial);
+}

@@ -4,6 +4,8 @@ Phase: P0 (device spikes P0-T04/T05 wait for the Android dev build) · P1 starte
 
 ## Log (newest first, one line per session)
 
+- 2026-12-16 · P1-T11 · Onboarding, Today v1, Settings v1 done (zustand 5.1.0 + react-native-mmkv 3.3.3; settingsStore: theme/showPrivate/autoSyncWifi/newCardsPerDay/reminderTime/defaultGenerator/includeMeta/allowMobileDataDownloads; onboarding.tsx: phase progress Checking→Done, error states offline/rate-limit; today/index.tsx: continue reading, question of the day, last sync, ⚙ settings link, onboarding redirect; settings/index.tsx + sync.tsx: theme chips, privacy/sync switches, Sync now; root layout OnboardingGate redirect); typecheck, lint, 550 tests, check:tokens pass; ON-DEVICE ACCEPTANCE PENDING: fresh install → onboarding → synced Library · 5 new tests
+
 - 2026-12-15 · P1-T10 · Search screen done (migration 002 recent_searches with id PK; recentSearchesRepo save/list/clear with DELETE+INSERT ordering; SearchField 150 ms debounce; Chip togglable filter; EmptyState; search.tsx: SearchField + kind/meta chips + RRF result list with file groups + snippet highlight spans + load-more pagination + recent searches); typecheck, lint, 545 tests, check:tokens pass; ON-DEVICE ACCEPTANCE PENDING: Gate 1 demo (10 known answers found in < 2s) · 6 new tests
 
 - 2026-12-15 · P1-T09 · Search service done (query.ts: toFtsQuery/toTrigramQuery/looksLikeCode; rrf.ts: rrfRank with qa ×1.25, heading ×1.15, meta ×0.6; snippet.ts: parseSnippet; searchService.ts: keyword AND/OR + trigram, groupByFile max 3, page 20, timing log); typecheck, lint, 539 tests, check:tokens pass; 20-query PC benchmark on 4,543 real chunks: p50 4 ms, p95 9 ms, max 9 ms (target ≤ 150 ms) · 64 new tests

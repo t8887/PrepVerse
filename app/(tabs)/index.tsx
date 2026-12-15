@@ -1,33 +1,246 @@
-import { Link, type Href } from 'expo-router';
-import { View } from 'react-native';
-import { space } from '../../src/theme/tokens';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
+import {
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
+import { useDbState } from '../../src/db/DbProvider';
+import type { CardRow } from '../../src/db/repositories/cards';
+import { metaRepo } from '../../src/db/repositories/meta';
+import { progressRepo } from '../../src/db/repositories/progress';
+import { createDeviceSyncDeps } from '../../src/sync/syncRuntime';
+import { runSync } from '../../src/sync/syncRunner';
+import { radius, space } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
 import { AppText } from '../../src/ui';
 
-/** Placeholder Today screen proving the theme and fonts load. */
-export default function Today() {
+// ─── helpers ──────────────────────────────────────────────────────────────────
+
+function fmtDate(iso: string): string {
+  const d = new Date(iso);
+  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function fmtPath(path: string): string {
+  const parts = path.split('/');
+  return parts.at(-1)?.replace(/-/g, ' ').replace(/\.md$/, '') ?? path;
+}
+
+/** Deterministic "question of the day": picks a card offset by day-of-year. */
+async function getDailyCard(db: Parameters<typeof metaRepo.get>[0]): Promise<CardRow | null> {
+  const now = new Date();
+  const start = new Date(now.getFullYear(), 0, 0);
+  const dayOfYear = Math.floor((now.getTime() - start.getTime()) / 86_400_000);
+
+  const countRow = await db.get<{ c: number }>(
+    "SELECT COUNT(*) AS c FROM cards WHERE active = 1 AND is_private = 0 AND has_answer = 1",
+  );
+  const count = countRow?.c ?? 0;
+  if (count === 0) return null;
+
+  const offset = dayOfYear % count;
+  const row = await db.get<CardRow>(
+    "SELECT * FROM cards WHERE active = 1 AND is_private = 0 AND has_answer = 1 ORDER BY id LIMIT 1 OFFSET ?",
+    [offset],
+  );
+  return row ?? null;
+}
+
+// ─── card widgets ─────────────────────────────────────────────────────────────
+
+function SectionCard({ title, children }: { title: string; children: React.ReactNode }) {
   const { roles } = useTheme();
   return (
-    <View
-      style={{
-        flex: 1,
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: space[4],
-        backgroundColor: roles.bg,
-      }}
-    >
-      <AppText variant="display">PrepVerse</AppText>
-      {__DEV__ ? (
-        <>
-          <Link href={'/dev/notes' as Href}>
-            <AppText tone="accent">Open notes (dev)</AppText>
-          </Link>
-          <Link href={'/dev/kitchen-sink' as Href}>
-            <AppText tone="accent">Open kitchen sink</AppText>
-          </Link>
-        </>
-      ) : null}
+    <View style={[styles.card, { backgroundColor: roles.surface, borderColor: roles.border }]}>
+      <AppText variant="lead" tone="soft" style={styles.cardTitle}>{title}</AppText>
+      {children}
     </View>
   );
 }
+
+// ─── Today screen ─────────────────────────────────────────────────────────────
+
+interface TodayData {
+  lastNote: { path: string; readPct: number } | null;
+  dailyCard: CardRow | null;
+  syncedCommit: string | null;
+  syncedAt: string | null;
+}
+
+/** Today: continue reading, question of the day, last sync. */
+export default function Today() {
+  const { roles } = useTheme();
+  const router = useRouter();
+  const dbState = useDbState();
+  const [data, setData] = useState<TodayData | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [showAnswer, setShowAnswer] = useState(false);
+
+  const load = useCallback(async () => {
+    if (dbState.status !== 'ready') return;
+    const db = dbState.db;
+
+    const synced = await metaRepo.get(db, 'synced_commit');
+
+    // If never synced, redirect to onboarding
+    if (!synced) {
+      router.replace('/onboarding');
+      return;
+    }
+
+    const [recent, card, syncedAt] = await Promise.all([
+      progressRepo.recent(db, 1),
+      getDailyCard(db),
+      metaRepo.get(db, 'synced_at'),
+    ]);
+
+    setData({
+      lastNote: recent[0] ? { path: recent[0].path, readPct: recent[0].read_pct } : null,
+      dailyCard: card,
+      syncedCommit: synced,
+      syncedAt,
+    });
+    setShowAnswer(false);
+  }, [dbState, router]);
+
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
+
+  async function handleRefresh() {
+    if (dbState.status !== 'ready') return;
+    setRefreshing(true);
+    await runSync(createDeviceSyncDeps(dbState.db));
+    await load();
+    setRefreshing(false);
+  }
+
+  if (dbState.status === 'loading') {
+    return (
+      <View style={[styles.screen, { backgroundColor: roles.bg }]}>
+        <AppText tone="muted">Loading…</AppText>
+      </View>
+    );
+  }
+
+  if (!data) {
+    return <View style={[styles.screen, { backgroundColor: roles.bg }]} />;
+  }
+
+  return (
+    <ScrollView
+      style={{ backgroundColor: roles.bg }}
+      contentContainerStyle={styles.list}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => void handleRefresh()}
+          tintColor={roles.accent}
+        />
+      }
+    >
+      <View style={styles.headerRow}>
+        <AppText variant="title">Today</AppText>
+        <Pressable
+          onPress={() => router.push('/settings' as never)}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Settings"
+        >
+          <AppText tone="accent">⚙</AppText>
+        </Pressable>
+      </View>
+
+      {/* Continue reading */}
+      {data.lastNote ? (
+        <SectionCard title="Continue reading">
+          <Pressable
+            onPress={() => {
+              const segs = data.lastNote!.path.split('/');
+              router.push({ pathname: '/note/[...path]', params: { path: segs } });
+            }}
+            style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+          >
+            <AppText style={styles.noteTitle}>{fmtPath(data.lastNote.path)}</AppText>
+            <AppText tone="muted">{Math.round(data.lastNote.readPct)}% read</AppText>
+          </Pressable>
+        </SectionCard>
+      ) : (
+        <SectionCard title="Continue reading">
+          <AppText tone="muted">Open a note from the Library to start reading.</AppText>
+        </SectionCard>
+      )}
+
+      {/* Question of the day */}
+      {data.dailyCard ? (
+        <SectionCard title="Question of the day">
+          <AppText style={styles.question}>{data.dailyCard.question}</AppText>
+          {showAnswer ? (
+            <AppText tone="soft" style={styles.answer}>{data.dailyCard.answer_md}</AppText>
+          ) : (
+            <Pressable
+              onPress={() => setShowAnswer(true)}
+              style={({ pressed }) => [
+                styles.revealBtn,
+                { borderColor: roles.accent, opacity: pressed ? 0.7 : 1 },
+              ]}
+            >
+              <AppText tone="accent">Show answer</AppText>
+            </Pressable>
+          )}
+        </SectionCard>
+      ) : null}
+
+      {/* Last sync */}
+      <SectionCard title="Sync">
+        {data.syncedCommit ? (
+          <>
+            <AppText tone="muted">
+              Commit {data.syncedCommit.slice(0, 7)}
+            </AppText>
+            {data.syncedAt ? (
+              <AppText tone="muted">Last synced {fmtDate(data.syncedAt)}</AppText>
+            ) : null}
+          </>
+        ) : (
+          <AppText tone="muted">Never synced</AppText>
+        )}
+      </SectionCard>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  list: {
+    padding: space[4],
+    gap: space[4],
+    paddingBottom: space[12],
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: space[2],
+  },
+  heading: { marginBottom: space[2] },
+  card: {
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: space[4],
+    gap: space[2],
+  },
+  cardTitle: {},
+  noteTitle: { marginBottom: space[1] },
+  question: { lineHeight: 24 },
+  answer: { lineHeight: 24 },
+  revealBtn: {
+    alignSelf: 'flex-start',
+    borderWidth: 1,
+    borderRadius: radius.pill,
+    paddingHorizontal: space[3],
+    paddingVertical: space[1],
+    marginTop: space[1],
+  },
+});
