@@ -1,8 +1,10 @@
 # State
 
-Phase: P0 (device spikes P0-T04/T05 wait for the Android dev build) · P1 started early · Next task: P1-T04 (indexer)
+Phase: P0 (device spikes P0-T04/T05 wait for the Android dev build) · P1 started early · Next task: P1-T05 (incremental + background sync)
 
 ## Log (newest first, one line per session)
+
+- 2026-12-15 · P1-T04 · indexer done (indexFiles: one tx per file, skip unchanged, remove deleted, force/version re-index, progress, numeric log); all four checks pass; dev-PC run over the real repo (7b0b69e): 141 files, 3,825 sections, 4,519 chunks, 1,038 cards, 256 links, 12 warnings, 0 failed; full index 10.0 s (parse 2.6 s, DB 6.3 s), unchanged re-run 8 ms, one edited file 0.34 s; the 97,226-word file parses in 246 ms on the PC; F7 numbers PENDING (no dev build) · 24 new tests
 
 - 2026-12-15 · P1-T01 · DB layer done (Db, createDb mutex, expoDb, nodeDb, migrate + 001_init, repositories for meta/files/sections/chunks/cards/links); typecheck, lint, 186 tests, check:tokens pass; real repo loaded through the repositories in Node: 141 files, 3,825 sections, 4,519 chunks, 1,038 cards, 256 links, keyword query 1.5 ms; cold start on the F7 PENDING (no dev build yet) · 36 new tests
 

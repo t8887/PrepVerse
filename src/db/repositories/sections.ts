@@ -30,6 +30,11 @@ export const sectionsRepo = {
     });
   },
 
+  /** Deletes all sections of a file (chunks keep a null section id). */
+  async deleteForPath(db: Db, path: string): Promise<void> {
+    await db.run('DELETE FROM sections WHERE path = ?', [path]);
+  },
+
   /** Sections of one file in document order. */
   listForPath(db: Db, path: string): Promise<SectionRow[]> {
     return db.all<SectionRow>('SELECT * FROM sections WHERE path = ? ORDER BY id', [path]);
