@@ -1,8 +1,10 @@
 # State
 
-Phase: P0 (device spikes P0-T04/T05 wait for the Android dev build) · P1 started early · Next task: P1-T09 (search service, pure and Node-testable); P1-T10/T11/T12 are UI and need the dev build
+Phase: P0 (device spikes P0-T04/T05 wait for the Android dev build) · P1 started early · Next task: P1-T10 (Search screen) or P1-T11 (Onboarding/Today/Settings); P1-T10/T11/T12 are UI and need the dev build
 
 ## Log (newest first, one line per session)
+
+- 2026-12-15 · P1-T09 · Search service done (query.ts: toFtsQuery/toTrigramQuery/looksLikeCode; rrf.ts: rrfRank with qa ×1.25, heading ×1.15, meta ×0.6; snippet.ts: parseSnippet; searchService.ts: keyword AND/OR + trigram, groupByFile max 3, page 20, timing log); typecheck, lint, 539 tests, check:tokens pass; 20-query PC benchmark on 4,543 real chunks: p50 4 ms, p95 9 ms, max 9 ms (target ≤ 150 ms) · 64 new tests
 
 - 2026-12-15 · P1-T08 · Library and Folder screens done (libraryRepo with folders/filesForFolder queries; Tabs navigator; Library: SectionHeadings per folder, private switch, pull-to-refresh sync, meta last; Folder: file rows with title/path/status pill/question count/read %/last opened, tap → reader); typecheck, lint, 475 tests, check:tokens pass; ON-DEVICE ACCEPTANCE PENDING: every file two taps from Library · 10 new tests
 
