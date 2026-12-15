@@ -35,3 +35,55 @@ export function countWords(text: string): number {
 export function firstWords(text: string, n: number): string {
   return text.split(/\s+/).filter(Boolean).slice(0, n).join(' ');
 }
+
+/** Decodes UTF-8 without `TextDecoder`; invalid bytes become U+FFFD. */
+export function utf8DecodeFallback(bytes: Uint8Array): string {
+  let out = '';
+  let i = 0;
+  const n = bytes.length;
+  while (i < n) {
+    const b = bytes[i++]!;
+    if (b < 0x80) {
+      out += String.fromCharCode(b);
+      continue;
+    }
+    let cp: number;
+    let extra: number;
+    if (b >= 0xc2 && b < 0xe0) {
+      cp = b & 0x1f;
+      extra = 1;
+    } else if (b >= 0xe0 && b < 0xf0) {
+      cp = b & 0x0f;
+      extra = 2;
+    } else if (b >= 0xf0 && b < 0xf5) {
+      cp = b & 0x07;
+      extra = 3;
+    } else {
+      out += '�';
+      continue;
+    }
+    let valid = 0;
+    while (valid < extra && i + valid < n && (bytes[i + valid]! & 0xc0) === 0x80) {
+      cp = (cp << 6) | (bytes[i + valid]! & 0x3f);
+      valid++;
+    }
+    if (valid < extra) {
+      // One replacement char for a broken sequence, consuming the continuation bytes seen.
+      out += '�';
+      i += valid;
+      continue;
+    }
+    i += extra;
+    if (cp > 0xffff) {
+      cp -= 0x10000;
+      out += String.fromCharCode(0xd800 + (cp >> 10), 0xdc00 + (cp & 0x3ff));
+    } else out += String.fromCharCode(cp);
+  }
+  return out;
+}
+
+/** Decodes UTF-8 bytes, using the global `TextDecoder` when the runtime has one. */
+export function utf8Decode(bytes: Uint8Array): string {
+  if (typeof TextDecoder !== 'undefined') return new TextDecoder('utf-8').decode(bytes);
+  return utf8DecodeFallback(bytes);
+}

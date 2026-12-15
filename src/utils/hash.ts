@@ -6,7 +6,11 @@ function rotl(x: number, n: number): number {
 
 /** SHA-1 of a UTF-8 string as lowercase hex (pure JS, no platform crypto). */
 export function sha1Hex(input: string): string {
-  const bytes = utf8Encode(input);
+  return sha1Bytes(utf8Encode(input));
+}
+
+/** SHA-1 of raw bytes as lowercase hex (pure JS, no platform crypto). */
+export function sha1Bytes(bytes: Uint8Array): string {
   const len = bytes.length;
   const total = ((len + 9 + 63) >> 6) << 6;
   const buf = new Uint8Array(total);

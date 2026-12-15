@@ -1,8 +1,10 @@
 # State
 
-Phase: P0 (device spikes P0-T04/T05 wait for the Android dev build) · P1 started early · Next task: P1-T03 (first sync)
+Phase: P0 (device spikes P0-T04/T05 wait for the Android dev build) · P1 started early · Next task: P1-T04 (indexer; needs P1-T01 DB layer first)
 
 ## Log (newest first, one line per session)
+
+- 2026-12-15 · P1-T03 · first sync done (tarball, pako gunzip, tar reader, include/exclude, content.tmp swap, blob SHAs, progress); typecheck, lint, 153 tests, check:tokens pass; real-repo dry run over the 7b0b69e tarball wrote 141 notes with 0 blob-SHA mismatches (also with a truncated tree) in 0.3 s; on-device check PENDING (no dev build yet) · 39 new tests
 
 - 2026-12-15 · P1-T02 · GitHub client done (commit sha, tree, raw, tarball, rate-limit parsing, retry 2/8/30 s, token from secure store); typecheck, lint, 114 tests, check:tokens pass; no device check needed · 22 new tests
 
