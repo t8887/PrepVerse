@@ -7,9 +7,9 @@ import { untar } from './tar';
 
 /** Where a sync went wrong beyond the network. */
 export class SyncError extends Error {
-  readonly code: 'bad-archive' | 'empty-archive';
+  readonly code: 'bad-archive' | 'empty-archive' | 'bad-file';
 
-  constructor(code: 'bad-archive' | 'empty-archive', message: string) {
+  constructor(code: 'bad-archive' | 'empty-archive' | 'bad-file', message: string) {
     super(message);
     this.name = 'SyncError';
     this.code = code;
@@ -41,7 +41,8 @@ export interface FirstSyncDeps {
 }
 
 /** Stages of a sync, in order. */
-export type SyncPhase = 'checking' | 'downloading' | 'unpacking' | 'finalizing' | 'done';
+export type SyncPhase =
+  'checking' | 'downloading' | 'unpacking' | 'finalizing' | 'indexing' | 'done';
 
 /** One progress update for the UI. */
 export interface SyncProgress {

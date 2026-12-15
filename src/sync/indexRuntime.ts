@@ -7,6 +7,7 @@ import {
   type IndexProgress,
   type IndexSummary,
 } from './indexer';
+import { parseManifest } from './manifest';
 import { MANIFEST_FILE } from './syncService';
 
 function contentDir(): Directory {
@@ -24,16 +25,15 @@ export function createDeviceContentSource(): ContentSource {
 export async function readManifest(): Promise<{ commit: string; files: IndexInput[] } | null> {
   const f = new File(contentDir(), MANIFEST_FILE);
   if (!f.exists) return null;
-  const raw: unknown = JSON.parse(await f.text());
-  if (typeof raw !== 'object' || raw === null) return null;
-  const m = raw as { version?: unknown; commit?: unknown; files?: unknown };
-  if (m.version !== 1 || typeof m.commit !== 'string' || typeof m.files !== 'object' || !m.files) {
+  let manifest;
+  try {
+    manifest = parseManifest(JSON.parse(await f.text()));
+  } catch {
     return null;
   }
-  const files = Object.entries(m.files as Record<string, unknown>)
-    .filter((e): e is [string, string] => typeof e[1] === 'string')
-    .map(([path, blobSha]) => ({ path, blobSha }));
-  return { commit: m.commit, files };
+  if (!manifest) return null;
+  const files = Object.entries(manifest.files).map(([path, blobSha]) => ({ path, blobSha }));
+  return { commit: manifest.commit, files };
 }
 
 /**

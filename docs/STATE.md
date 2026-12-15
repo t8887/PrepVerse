@@ -1,8 +1,10 @@
 # State
 
-Phase: P0 (device spikes P0-T04/T05 wait for the Android dev build) · P1 started early · Next task: P1-T05 (incremental + background sync)
+Phase: P0 (device spikes P0-T04/T05 wait for the Android dev build) · P1 started early · Next task: P1-T06 (render cache)
 
 ## Log (newest first, one line per session)
+
+- 2026-12-15 · P1-T05 · incremental sync + runner + controller + daily background task done (headless; pull-to-refresh and Settings › Sync UI deferred to P1-T08/T11, D-049); typecheck, lint, 256 tests, check:tokens pass; live read-only check against api.github.com passed (commit, tree 195 blobs / 141 notes, raw sha match, tarball via codeload, self-diff 0 changes; 4 of 60 calls); on-device acceptance PENDING (needs screens and a dev build) · 52 new tests
 
 - 2026-12-15 · P1-T04 · indexer done (indexFiles: one tx per file, skip unchanged, remove deleted, force/version re-index, progress, numeric log); all four checks pass; dev-PC run over the real repo (7b0b69e): 141 files, 3,825 sections, 4,519 chunks, 1,038 cards, 256 links, 12 warnings, 0 failed; full index 10.0 s (parse 2.6 s, DB 6.3 s), unchanged re-run 8 ms, one edited file 0.34 s; the 97,226-word file parses in 246 ms on the PC; F7 numbers PENDING (no dev build) · 24 new tests
 
