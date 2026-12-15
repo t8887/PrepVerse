@@ -9,3 +9,5 @@ export type { LinkRow } from './links';
 export { metaRepo } from './meta';
 export { sectionsRepo } from './sections';
 export type { SectionRow } from './sections';
+export { progressRepo } from './progress';
+export type { ProgressRow } from './progress';

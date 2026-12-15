@@ -19,9 +19,14 @@ export default function Today() {
     >
       <AppText variant="display">PrepVerse</AppText>
       {__DEV__ ? (
-        <Link href={'/dev/kitchen-sink' as Href}>
-          <AppText tone="accent">Open kitchen sink</AppText>
-        </Link>
+        <>
+          <Link href={'/dev/notes' as Href}>
+            <AppText tone="accent">Open notes (dev)</AppText>
+          </Link>
+          <Link href={'/dev/kitchen-sink' as Href}>
+            <AppText tone="accent">Open kitchen sink</AppText>
+          </Link>
+        </>
       ) : null}
     </View>
   );

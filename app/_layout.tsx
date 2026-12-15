@@ -3,6 +3,7 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { DbProvider } from '../src/db/DbProvider';
 import { fontAssets } from '../src/theme/fonts';
 import { ThemeProvider } from '../src/theme/ThemeProvider';
 import { useTheme } from '../src/theme/useTheme';
@@ -28,7 +29,9 @@ export default function RootLayout() {
   if (!loaded && !error) return null;
   return (
     <ThemeProvider>
-      <ThemedStack />
+      <DbProvider>
+        <ThemedStack />
+      </DbProvider>
     </ThemeProvider>
   );
 }

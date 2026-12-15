@@ -7,3 +7,5 @@ export { SectionHeading } from './SectionHeading';
 export { StatusPill } from './StatusPill';
 export type { Status } from './StatusPill';
 export { Tag } from './Tag';
+export { ErrorState } from './ErrorState';
+export { Sheet } from './Sheet';
