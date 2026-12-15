@@ -113,6 +113,17 @@ export default function SettingsScreen() {
         />
       </GroupCard>
 
+      {/* AI */}
+      <GroupLabel label="AI" />
+      <GroupCard>
+        <SettingsRow
+          label="Models →"
+          last
+          onPress={() => router.push('/settings/models' as never)}
+          right={<AppText tone="muted">›</AppText>}
+        />
+      </GroupCard>
+
       {/* About */}
       <GroupLabel label="About" />
       <GroupCard>

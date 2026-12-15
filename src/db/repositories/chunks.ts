@@ -81,6 +81,14 @@ export const chunksRepo = {
     return r?.c ?? 0;
   },
 
+  /** Writes an embedding blob to `chunk_vec`; deletes any prior row first so the call is idempotent. */
+  async saveEmbedding(db: Db, id: number, embedding: Uint8Array): Promise<void> {
+    await db.tx(async (d) => {
+      await d.run('DELETE FROM chunk_vec WHERE rowid = ?', [id]);
+      await d.run('INSERT INTO chunk_vec(rowid, embedding) VALUES (?, ?)', [id, embedding]);
+    });
+  },
+
   /** Marks chunks as embedded. */
   async markEmbedded(db: Db, ids: readonly number[]): Promise<void> {
     await db.tx(async (d) => {
