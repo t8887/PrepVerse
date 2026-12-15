@@ -1,8 +1,10 @@
 # State
 
-Phase: P0 (device spikes P0-T04/T05 wait for the Android dev build) · P1 started early · Next task: P1-T04 (indexer; needs P1-T01 DB layer first)
+Phase: P0 (device spikes P0-T04/T05 wait for the Android dev build) · P1 started early · Next task: P1-T04 (indexer)
 
 ## Log (newest first, one line per session)
+
+- 2026-12-15 · P1-T01 · DB layer done (Db, createDb mutex, expoDb, nodeDb, migrate + 001_init, repositories for meta/files/sections/chunks/cards/links); typecheck, lint, 186 tests, check:tokens pass; real repo loaded through the repositories in Node: 141 files, 3,825 sections, 4,519 chunks, 1,038 cards, 256 links, keyword query 1.5 ms; cold start on the F7 PENDING (no dev build yet) · 36 new tests
 
 - 2026-12-15 · P1-T03 · first sync done (tarball, pako gunzip, tar reader, include/exclude, content.tmp swap, blob SHAs, progress); typecheck, lint, 153 tests, check:tokens pass; real-repo dry run over the 7b0b69e tarball wrote 141 notes with 0 blob-SHA mismatches (also with a truncated tree) in 0.3 s; on-device check PENDING (no dev build yet) · 39 new tests
 
