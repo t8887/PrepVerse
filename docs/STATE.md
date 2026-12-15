@@ -1,8 +1,10 @@
 # State
 
-Phase: P0 · Next task: P0-T04 (on-device AI spike; needs the Android dev build) or P0-T05
+Phase: P0 (device spikes P0-T04/T05 wait for the Android dev build) · P1 started early · Next task: P1-T03 (first sync)
 
 ## Log (newest first, one line per session)
+
+- 2026-12-15 · P1-T02 · GitHub client done (commit sha, tree, raw, tarball, rate-limit parsing, retry 2/8/30 s, token from secure store); typecheck, lint, 114 tests, check:tokens pass; no device check needed · 22 new tests
 
 - 2026-12-15 · P0-T03 · parser + parse CLI done; typecheck, lint, 92 tests, check:tokens pass; parse:repo on `master` @ 7b0b69e passes the Gate 0 parser checks · 141 files, 1,038 cards, 4,519 chunks, 100% with answers, 0 crashes (details below)
 - 2026-12-15 · P0-T02 · theme foundation done; all four checks pass; web bundle builds; visual check in both themes pending Onkar via `npm start` · 20 tests, 7 fonts, 7 components
