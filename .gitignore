@@ -1,0 +1,13 @@
+node_modules/
+.expo/
+dist/
+android/
+ios/
+*.keystore
+*.jks
+gradle.properties
+expo-env.d.ts
+test/fixtures/full/
+parse-report.json
+.env*
+npm-debug.*

@@ -1,0 +1,22 @@
+{
+  "expo": {
+    "name": "PrepVerse",
+    "slug": "prepverse",
+    "version": "0.1.0",
+    "scheme": "prepverse",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "android": {
+      "package": "com.t8887.prepverse"
+    },
+    "plugins": [
+      "expo-router",
+      ["expo-sqlite", { "withSQLiteVecExtension": true }],
+      "expo-secure-store",
+      "expo-font",
+      ["expo-build-properties", { "android": { "minSdkVersion": 26 } }]
+    ],
+    "experiments": { "typedRoutes": true }
+  }
+}
