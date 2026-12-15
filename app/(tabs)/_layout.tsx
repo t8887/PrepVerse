@@ -1,6 +1,28 @@
-import { Stack } from 'expo-router';
+import { Tabs } from 'expo-router';
+import { useTheme } from '../../src/theme/useTheme';
+import { fontFamily, fontSize, space } from '../../src/theme/tokens';
 
-/** Placeholder group layout; becomes the bottom-tab navigator in P1. */
+/** Bottom-tab navigator. Search/Ask/Review screens are added in later tasks. */
 export default function TabsLayout() {
-  return <Stack screenOptions={{ headerShown: false }} />;
+  const { roles } = useTheme();
+  return (
+    <Tabs
+      screenOptions={{
+        headerShown: false,
+        tabBarStyle: {
+          backgroundColor: roles.surface,
+          borderTopColor: roles.border,
+          borderTopWidth: 1,
+          paddingBottom: space[1],
+          paddingTop: space[1],
+        },
+        tabBarActiveTintColor: roles.accent,
+        tabBarInactiveTintColor: roles.textMuted,
+        tabBarLabelStyle: { fontFamily: fontFamily.bodyMedium, fontSize: fontSize.label },
+      }}
+    >
+      <Tabs.Screen name="index" options={{ title: 'Today' }} />
+      <Tabs.Screen name="library" options={{ title: 'Library' }} />
+    </Tabs>
+  );
 }

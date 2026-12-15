@@ -1,8 +1,10 @@
 # State
 
-Phase: P0 (device spikes P0-T04/T05 wait for the Android dev build) · P1 started early · Next task: P1-T09 (search service, pure and Node-testable); P1-T08/T10/T11/T12 are UI and need the dev build
+Phase: P0 (device spikes P0-T04/T05 wait for the Android dev build) · P1 started early · Next task: P1-T09 (search service, pure and Node-testable); P1-T10/T11/T12 are UI and need the dev build
 
 ## Log (newest first, one line per session)
+
+- 2026-12-15 · P1-T08 · Library and Folder screens done (libraryRepo with folders/filesForFolder queries; Tabs navigator; Library: SectionHeadings per folder, private switch, pull-to-refresh sync, meta last; Folder: file rows with title/path/status pill/question count/read %/last opened, tap → reader); typecheck, lint, 475 tests, check:tokens pass; ON-DEVICE ACCEPTANCE PENDING: every file two taps from Library · 10 new tests
 
 - 2026-12-15 · P1-T07 · reader built (zod bridge, bridge.webjs, Mermaid asset, WebView component, Contents sheet, DbProvider, progress repo, resume, reveal, internal/external links, Watch cards, dev notes list); typecheck, lint, 465 tests, check:tokens pass; Android and web bundles both build (Android 1,577 modules, bridge and Mermaid bundled as assets); bridge.webjs verified in jsdom on real rendered pages (97k-word note: ready 147 ms, reveal 322 ms in jsdom); ON-DEVICE ACCEPTANCE PENDING: first paint of the 97k-word note ≤ 1 s, Mermaid in both themes, relative link opens at its anchor, fonts load in the WebView · 84 new tests
 

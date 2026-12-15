@@ -11,3 +11,5 @@ export { sectionsRepo } from './sections';
 export type { SectionRow } from './sections';
 export { progressRepo } from './progress';
 export type { ProgressRow } from './progress';
+export { libraryRepo } from './library';
+export type { FolderSummary, FolderFileRow } from './library';
