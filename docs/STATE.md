@@ -1,9 +1,19 @@
 # State
 
-Phase: P0 · Next task: P0-T03 (parser + parse CLI)
+Phase: P0 · Next task: P0-T04 (on-device AI spike; needs the Android dev build) or P0-T05
 
 ## Log (newest first, one line per session)
 
+- 2026-12-15 · P0-T03 · parser + parse CLI done; typecheck, lint, 92 tests, check:tokens pass; parse:repo on `master` @ 7b0b69e passes the Gate 0 parser checks · 141 files, 1,038 cards, 4,519 chunks, 100% with answers, 0 crashes (details below)
 - 2026-12-15 · P0-T02 · theme foundation done; all four checks pass; web bundle builds; visual check in both themes pending Onkar via `npm start` · 20 tests, 7 fonts, 7 components
 - 2026-12-15 · P0-T01 · scaffold done; checks pass; Android device build deferred by Onkar (`npm start` works) · Expo SDK 58.1.3, RN 0.88.2
 - 2026-12-15 · docs/SPEC.md v1.0 added
+
+## P0-T03 parse report summary (clone of t8887/interview-practice @ 7b0b69e)
+
+- 141 files indexed (142 `.md` files minus the excluded `CLAUDE.md`), 592,325 words, 3,825 sections, 4,519 chunks (spec expects 3,500-5,000).
+- Cards: QH 443 · HQ 13 · QD 159 · LN 67 · QB 356 = 1,038 (spec 1,058, -1.9%). The spec's numbers are fence-blind (D-020) and its HQ includes four `Q1b:` headings (D-019). QH+HQ -2.1%, QB -2.7%.
+- Blocks with an answer: 1,038 / 1,038. Files with Q-like lines but no cards: 0.
+- Warnings 12: 11 unresolved links (dangling links in the notes) and 1 unclosed `<details>` (`12-Company/INDEX.md:64`).
+- Parse time on the dev PC, whole repo 2.6 s; largest file (97,226 words) 246 ms. F7 timing is measured at P1-T04.
+- Open proposal D-027: 111 questions written as `**Q1 🔴 …**` in the Prutech file are not detected.

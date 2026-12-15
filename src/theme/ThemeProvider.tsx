@@ -12,6 +12,7 @@ export interface ThemeContextValue {
   setPreference: (p: ThemePreference) => void;
 }
 
+/** React context holding the active theme; use `useTheme` instead of reading it directly. */
 export const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 /** Provides the active role map; persistence arrives with Settings (P1-T11). */
