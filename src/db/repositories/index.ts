@@ -14,3 +14,7 @@ export type { ProgressRow } from './progress';
 export { libraryRepo } from './library';
 export type { FolderSummary, FolderFileRow } from './library';
 export { recentSearchesRepo } from './recentSearches';
+export { bookmarksRepo } from './bookmarks';
+export type { BookmarkRow } from './bookmarks';
+export { highlightsRepo } from './highlights';
+export type { HighlightRow } from './highlights';

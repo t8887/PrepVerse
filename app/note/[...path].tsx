@@ -1,10 +1,10 @@
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, Linking, Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, Linking, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { runtime } from '../../src/platform/runtime';
 import { useDbState } from '../../src/db/DbProvider';
-import { filesRepo, progressRepo, type FileRow } from '../../src/db/repositories';
+import { bookmarksRepo, filesRepo, highlightsRepo, progressRepo, type FileRow } from '../../src/db/repositories';
 import { NoteWebView } from '../../src/reader/NoteWebView';
 import type { NoteWebViewHandle } from '../../src/reader/NoteWebView.types';
 import {
@@ -14,7 +14,7 @@ import {
   pathFromParams,
 } from '../../src/reader/readerUtils';
 import { isAllowedExternalUrl, type FromWeb } from '../../src/render/bridge';
-import { radius, space, touchTarget } from '../../src/theme/tokens';
+import { fontSize, radius, space, touchTarget } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
 import { log } from '../../src/utils/log';
 import {
@@ -77,6 +77,12 @@ export default function NoteScreen() {
   const web = useRef<NoteWebViewHandle>(null);
   const saver = useRef(new ProgressSaver());
   const ready = useRef(false);
+  const currentAnchor = useRef('');
+
+  const [findOpen, setFindOpen] = useState(false);
+  const [findQuery, setFindQuery] = useState('');
+  const [findCount, setFindCount] = useState(0);
+  const [findIndex, setFindIndex] = useState(0);
 
   // The newest values, for callbacks that outlive a render.
   const latest = useRef({ params, scheme: roles.scheme, load, dbState, path, key });
@@ -143,6 +149,15 @@ export default function NoteScreen() {
           else if (now.load.kind === 'ready' && now.load.resumeAnchor) {
             web.current?.send({ type: 'scrollToAnchor', anchor: now.load.resumeAnchor });
           }
+          if (now.dbState.status === 'ready') {
+            highlightsRepo
+              .listForPath(now.dbState.db, now.path)
+              .then((items) => {
+                if (items.length > 0)
+                  web.current?.send({ type: 'applyHighlights', items });
+              })
+              .catch(() => log('reader.highlights-failed'));
+          }
           break;
         }
         case 'openNote':
@@ -155,8 +170,23 @@ export default function NoteScreen() {
           if (isAllowedExternalUrl(msg.url)) void Linking.openURL(msg.url);
           break;
         case 'progress': {
+          currentAnchor.current = msg.anchor;
           const p = saver.current.consider(msg.pct, msg.anchor, Date.now());
           if (p) saveProgress(p);
+          break;
+        }
+        case 'findResult':
+          setFindCount(msg.count);
+          setFindIndex(msg.index);
+          break;
+        case 'selection': {
+          if (now.dbState.status !== 'ready') break;
+          const { db, } = now.dbState;
+          highlightsRepo
+            .save(db, now.path, msg.anchor, msg.quote)
+            .then(() => highlightsRepo.listForPath(db, now.path))
+            .then((items) => web.current?.send({ type: 'applyHighlights', items }))
+            .catch(() => log('reader.highlight-save-failed'));
           break;
         }
         default:
@@ -169,6 +199,30 @@ export default function NoteScreen() {
   useEffect(() => {
     if (ready.current) web.current?.send({ type: 'setTheme', scheme: roles.scheme, vars: {} });
   }, [roles.scheme]);
+
+  const openFind = useCallback(() => setFindOpen(true), []);
+  const closeFind = useCallback(() => {
+    setFindOpen(false);
+    setFindQuery('');
+    setFindCount(0);
+    setFindIndex(0);
+    web.current?.send({ type: 'findClear' });
+  }, []);
+  const onFindChange = useCallback((text: string) => {
+    setFindQuery(text);
+    web.current?.send({ type: 'find', query: text });
+  }, []);
+  const findPrev = useCallback(() => web.current?.send({ type: 'findStep', dir: -1 }), []);
+  const findNext = useCallback(() => web.current?.send({ type: 'findStep', dir: 1 }), []);
+
+  const saveBookmark = useCallback(() => {
+    const now = latest.current;
+    if (now.dbState.status !== 'ready') return;
+    const title = now.load.kind === 'ready' ? now.load.row.title : now.path;
+    bookmarksRepo
+      .save(now.dbState.db, now.path, currentAnchor.current, title)
+      .catch(() => log('reader.bookmark-save-failed'));
+  }, []);
 
   const rerender = useCallback(async () => {
     if (dbState.status !== 'ready') return;
@@ -196,6 +250,12 @@ export default function NoteScreen() {
           </AppText>
           <MonoLabel>{path}</MonoLabel>
         </View>
+        {load.kind === 'ready' ? (
+          <Button label="Bookmark" variant="ghost" onPress={saveBookmark} />
+        ) : null}
+        {load.kind === 'ready' ? (
+          <Button label="Find" variant="ghost" onPress={openFind} />
+        ) : null}
         {load.kind === 'ready' && headings.length > 0 ? (
           <Button label="Contents" variant="ghost" onPress={() => setContentsOpen(true)} />
         ) : null}
@@ -206,6 +266,26 @@ export default function NoteScreen() {
             <StatusPill status={load.row.status.toLowerCase() as Status} />
           ) : null}
           {load.row.is_private === 1 ? <StatusPill status="private" /> : null}
+        </View>
+      ) : null}
+      {findOpen ? (
+        <View style={[styles.findBar, { borderColor: roles.border }]}>
+          <TextInput
+            style={[styles.findInput, { color: roles.text, backgroundColor: roles.surfaceRaised, borderColor: roles.border }]}
+            placeholder="Find in note…"
+            placeholderTextColor={roles.textSoft}
+            value={findQuery}
+            onChangeText={onFindChange}
+            autoFocus
+            returnKeyType="search"
+            onSubmitEditing={findNext}
+          />
+          <AppText variant="sm" tone="muted" style={styles.findCount}>
+            {findCount > 0 ? `${findIndex + 1}/${findCount}` : findQuery.length > 0 ? '0' : ''}
+          </AppText>
+          <Button label="‹" variant="ghost" onPress={findPrev} />
+          <Button label="›" variant="ghost" onPress={findNext} />
+          <Button label="✕" variant="ghost" onPress={closeFind} />
         </View>
       ) : null}
     </View>
@@ -308,4 +388,20 @@ const styles = StyleSheet.create({
     paddingRight: space[2],
     borderRadius: radius.sm,
   },
+  findBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space[1],
+    borderTopWidth: 1,
+    paddingTop: space[2],
+  },
+  findInput: {
+    flex: 1,
+    height: touchTarget,
+    paddingHorizontal: space[3],
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    fontSize: fontSize.base,
+  },
+  findCount: { minWidth: 40, textAlign: 'center' },
 });

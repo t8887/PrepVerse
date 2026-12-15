@@ -32,6 +32,8 @@ interface WebProps {
   onError: () => void;
   onHttpError: () => void;
   onRenderProcessGone: () => void;
+  menuItems?: { key: string; label: string }[];
+  onCustomMenuItemSelected?: (e: { nativeEvent: { key: string } }) => void;
 }
 
 type WebInstance = Component<WebProps> & { injectJavaScript(script: string): void };
@@ -65,6 +67,14 @@ export const NoteWebView = forwardRef<NoteWebViewHandle, NoteWebViewProps>(funct
     },
     [onMessage],
   );
+  const handleCustomMenu = useCallback(
+    (e: { nativeEvent: { key: string } }) => {
+      if (e.nativeEvent.key === 'highlight') {
+        web.current?.injectJavaScript('window.__pvHighlight();true;');
+      }
+    },
+    [],
+  );
   return (
     <Web
       ref={web}
@@ -83,6 +93,8 @@ export const NoteWebView = forwardRef<NoteWebViewHandle, NoteWebViewProps>(funct
       onError={onFailure}
       onHttpError={onFailure}
       onRenderProcessGone={onFailure}
+      menuItems={[{ key: 'highlight', label: 'Highlight' }]}
+      onCustomMenuItemSelected={handleCustomMenu}
     />
   );
 });

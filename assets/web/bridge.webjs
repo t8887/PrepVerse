@@ -10,7 +10,7 @@
   var MARK_LIMIT = 300;
   var PROGRESS_INTERVAL = 1000;
   var READY_TIMEOUT = 2000;
-  var EXCLUDED = 'button, script, style, mark.hit, pre.mermaid svg';
+  var EXCLUDED = 'button, script, style, mark.hit, mark.find, mark.highlight, pre.mermaid svg';
 
   var doc = document;
   var root = doc.documentElement;
@@ -303,6 +303,163 @@
     }
   }
 
+  // ---- find in page -----------------------------------------------------------------------
+
+  var findMarks = [];
+  var findIndex = -1;
+
+  function clearFindMarks() {
+    for (var i = 0; i < findMarks.length; i++) {
+      var m = findMarks[i];
+      var parent = m.parentNode;
+      if (!parent) continue;
+      parent.replaceChild(doc.createTextNode(m.textContent || ''), m);
+      parent.normalize();
+    }
+    findMarks = [];
+    findIndex = -1;
+  }
+
+  function markFindText(query) {
+    if (!query || query.length < 1) return [];
+    var re = new RegExp(escapeRegExp(query), 'gi');
+    var walker = doc.createTreeWalker(main(), NodeFilter.SHOW_TEXT, null);
+    var nodes = [];
+    var n;
+    while ((n = walker.nextNode())) {
+      var p = n.parentElement;
+      if (p && !p.closest(EXCLUDED) && n.nodeValue && n.nodeValue.trim() !== '') nodes.push(n);
+    }
+    var made = [];
+    for (var i = 0; i < nodes.length && made.length < MARK_LIMIT; i++) {
+      var node = nodes[i];
+      var text = node.nodeValue || '';
+      re.lastIndex = 0;
+      var m = re.exec(text);
+      if (!m) continue;
+      var frag = doc.createDocumentFragment();
+      var last = 0;
+      while (m && made.length < MARK_LIMIT) {
+        if (m.index > last) frag.appendChild(doc.createTextNode(text.slice(last, m.index)));
+        var mark = doc.createElement('mark');
+        mark.className = 'find';
+        mark.textContent = m[0];
+        frag.appendChild(mark);
+        made.push(mark);
+        last = m.index + m[0].length;
+        if (m[0].length === 0) re.lastIndex++;
+        m = re.exec(text);
+      }
+      if (last < text.length) frag.appendChild(doc.createTextNode(text.slice(last)));
+      node.parentNode.replaceChild(frag, node);
+    }
+    return made;
+  }
+
+  function scrollFindCurrent() {
+    if (findIndex >= 0 && findIndex < findMarks.length) {
+      findMarks[findIndex].scrollIntoView({ block: 'center' });
+    }
+  }
+
+  function findInPage(query) {
+    clearFindMarks();
+    if (!query || query.trim().length === 0) {
+      send({ type: 'findResult', count: 0, index: 0 });
+      return;
+    }
+    findMarks = markFindText(query.trim());
+    if (findMarks.length > 0) {
+      findIndex = 0;
+      findMarks[0].classList.add('find-current');
+      scrollFindCurrent();
+    }
+    send({ type: 'findResult', count: findMarks.length, index: findIndex });
+  }
+
+  function findStep(forward) {
+    if (findMarks.length === 0) return;
+    if (findIndex >= 0) findMarks[findIndex].classList.remove('find-current');
+    if (forward) {
+      findIndex = (findIndex + 1) % findMarks.length;
+    } else {
+      findIndex = (findIndex - 1 + findMarks.length) % findMarks.length;
+    }
+    findMarks[findIndex].classList.add('find-current');
+    scrollFindCurrent();
+    send({ type: 'findResult', count: findMarks.length, index: findIndex });
+  }
+
+  // ---- highlights ---------------------------------------------------------------------------
+
+  function applyHighlights(items) {
+    var old = doc.querySelectorAll('mark.highlight');
+    for (var i = 0; i < old.length; i++) {
+      var m = old[i];
+      var parent = m.parentNode;
+      if (!parent) continue;
+      parent.replaceChild(doc.createTextNode(m.textContent || ''), m);
+      parent.normalize();
+    }
+    for (var j = 0; j < items.length; j++) {
+      var item = items[j];
+      if (!item || typeof item.quote !== 'string' || item.quote.length === 0) continue;
+      var anchorEl = item.anchor ? doc.getElementById(item.anchor) : null;
+      var scope = (anchorEl && anchorEl.closest('section.sec')) || main();
+      var re2 = new RegExp(escapeRegExp(item.quote), 'i');
+      var walker2 = doc.createTreeWalker(scope, NodeFilter.SHOW_TEXT, null);
+      var found = false;
+      var n2;
+      while (!found && (n2 = walker2.nextNode())) {
+        var p2 = n2.parentElement;
+        if (!p2 || p2.closest(EXCLUDED)) continue;
+        var text2 = n2.nodeValue || '';
+        var match = re2.exec(text2);
+        if (!match) continue;
+        var frag2 = doc.createDocumentFragment();
+        if (match.index > 0) frag2.appendChild(doc.createTextNode(text2.slice(0, match.index)));
+        var hmark = doc.createElement('mark');
+        hmark.className = 'highlight';
+        hmark.textContent = match[0];
+        frag2.appendChild(hmark);
+        var after = match.index + match[0].length;
+        if (after < text2.length) frag2.appendChild(doc.createTextNode(text2.slice(after)));
+        n2.parentNode.replaceChild(frag2, n2);
+        found = true;
+      }
+    }
+  }
+
+  // ---- selection capture -------------------------------------------------------------------
+
+  var pendingSelection = null;
+
+  doc.addEventListener('selectionchange', function () {
+    var sel = window.getSelection();
+    if (!sel || sel.isCollapsed || sel.rangeCount === 0) return;
+    var range = sel.getRangeAt(0);
+    var quote = sel.toString().trim();
+    if (quote.length === 0) return;
+    var container = range.commonAncestorContainer;
+    var el = container.nodeType === 1 ? container : container.parentElement;
+    if (!el || !main().contains(el)) return;
+    var anchor = '';
+    var heading = el.closest('section.sec');
+    if (heading) {
+      var h = heading.querySelector('h1, h2, h3, h4, h5, h6');
+      if (h && h.id) anchor = h.id;
+    }
+    var lineEl = el.closest('[data-line]');
+    var line = lineEl ? Number(lineEl.getAttribute('data-line')) : 0;
+    pendingSelection = { anchor: anchor, line: line, quote: quote };
+  });
+
+  window.__pvHighlight = function () {
+    if (!pendingSelection) return;
+    send({ type: 'selection', anchor: pendingSelection.anchor, line: pendingSelection.line, quote: pendingSelection.quote });
+    pendingSelection = null;
+  };
+
   // ---- messages from the app ------------------------------------------------------------
 
   window.__pvReceive = function (json) {
@@ -323,8 +480,20 @@
       case 'scrollToAnchor':
         scrollToAnchor(msg.anchor);
         break;
+      case 'find':
+        findInPage(msg.query);
+        break;
+      case 'findStep':
+        findStep(msg.dir !== -1);
+        break;
+      case 'findClear':
+        clearFindMarks();
+        break;
+      case 'applyHighlights':
+        applyHighlights(msg.items || []);
+        break;
       default:
-        break; // find, findStep, findClear and applyHighlights arrive with P1-T12
+        break;
     }
   };
 

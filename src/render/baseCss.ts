@@ -41,6 +41,9 @@ summary{min-height:${touchTarget}px;display:flex;align-items:center;cursor:point
 kbd{font-family:var(--font-mono);font-size:${fontSize.label}px;border:1px solid var(--border-strong);border-radius:${radius.sm}px;padding:0 ${space[1]}px;background:var(--surface-raised)}
 mark,mark.hit{background:var(--accent-tint);color:var(--text);border-bottom:2px solid var(--accent);border-radius:2px}
 mark.hit.current{background:var(--accent);color:var(--on-accent)}
+mark.find{background:var(--accent-tint);color:var(--text);border-bottom:2px solid var(--accent);border-radius:2px}
+mark.find.find-current{background:var(--accent);color:var(--on-accent)}
+mark.highlight{background:var(--accent-tint);color:var(--text);border-bottom:2px dashed var(--accent);border-radius:2px}
 .flash{animation:flash 1.2s ease-out}
 @keyframes flash{from{background:var(--accent-tint)}to{background:transparent}}
 .watch-card{display:flex;align-items:center;gap:${space[3]}px;min-height:${touchTarget}px;padding:${space[3]}px ${space[4]}px;margin:0 0 ${space[4]}px;background:var(--surface);border:1px solid var(--border);border-radius:${radius.md}px;color:var(--text);text-decoration:none}
