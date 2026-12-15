@@ -3,6 +3,7 @@ import { Redirect, Stack, useRootNavigationState } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
+import { setTelemetryEnabled } from 'react-native-executorch';
 import { useDbState, DbProvider } from '../src/db/DbProvider';
 import { metaRepo } from '../src/db/repositories/meta';
 import { fontAssets } from '../src/theme/fonts';
@@ -10,6 +11,8 @@ import { ThemeProvider } from '../src/theme/ThemeProvider';
 import { useTheme } from '../src/theme/useTheme';
 
 void SplashScreen.preventAutoHideAsync();
+// Disable ExecuTorch telemetry at startup (SPEC §2.4 / hard rule 4)
+setTelemetryEnabled(false);
 
 /**
  * Checks whether a first sync has ever completed and redirects to /onboarding
