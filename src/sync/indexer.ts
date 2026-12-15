@@ -19,6 +19,19 @@ export interface ContentSource {
   read(path: string): Promise<string>;
 }
 
+/** Renders a note to cached HTML (implemented with expo-file-system on the device). */
+export interface RenderPort {
+  /** Renders and stores one note; returns the path to save in `files.render_path`. */
+  render(input: {
+    path: string;
+    text: string;
+    blobSha: string;
+    knownPaths: ReadonlySet<string>;
+  }): Promise<string>;
+  /** Deletes a stored render. */
+  remove(renderPath: string): Promise<void>;
+}
+
 /** A note to index with the blob SHA it was synced at. */
 export interface IndexInput {
   path: string;
@@ -42,6 +55,8 @@ export interface IndexOptions {
   yieldToUi?: () => Promise<void>;
   now?: () => Date;
   config?: Partial<ParseConfig>;
+  /** When set, notes are rendered to cached HTML as they are indexed (and when a render is missing). */
+  render?: RenderPort;
 }
 
 /** What an index run did. */
@@ -51,6 +66,9 @@ export interface IndexSummary {
   skipped: number;
   removed: number;
   failed: string[];
+  /** Notes rendered in this run, and notes whose render failed (they still index). */
+  rendered: number;
+  renderFailed: string[];
   sections: number;
   chunks: number;
   links: number;
@@ -120,6 +138,9 @@ export async function indexFiles(
   const yieldToUi = options.yieldToUi ?? tick;
   const known = new Set(files.map((f) => f.path));
   const stored = await filesRepo.blobShas(db);
+  const oldRenders = options.render
+    ? await filesRepo.renderPaths(db)
+    : new Map<string, string | null>();
   const versionStale = (await metaRepo.get(db, 'index_version')) !== String(INDEX_VERSION);
   const force = options.force === true || versionStale;
   const todo = files.filter((f) => force || stored.get(f.path) !== f.blobSha);
@@ -130,6 +151,8 @@ export async function indexFiles(
     skipped: files.length - todo.length,
     removed: 0,
     failed: [],
+    rendered: 0,
+    renderFailed: [],
     sections: 0,
     chunks: 0,
     links: 0,
@@ -139,6 +162,24 @@ export async function indexFiles(
     dbMs: 0,
     totalMs: 0,
     slowest: null,
+  };
+
+  const renderer = options.render;
+  const renderOne = async (path: string, text: string, blobSha: string): Promise<void> => {
+    if (!renderer) return;
+    try {
+      const renderPath = await renderer.render({ path, text, blobSha, knownPaths: known });
+      await filesRepo.setRenderPath(db, path, renderPath);
+      summary.rendered++;
+    } catch {
+      summary.renderFailed.push(path);
+    }
+    // Drop the previous render once the database no longer points at it.
+    const old = oldRenders.get(path);
+    if (old) {
+      const current = (await filesRepo.get(db, path))?.render_path ?? null;
+      if (old !== current) await renderer.remove(old).catch(() => undefined);
+    }
   };
 
   const config: Partial<ParseConfig> = { ...options.config, knownPaths: known };
@@ -165,11 +206,26 @@ export async function indexFiles(
       if (!summary.slowest || parseMs > summary.slowest.parseMs) {
         summary.slowest = { path: input.path, parseMs, words: parsed.wordCount };
       }
+      await renderOne(input.path, text, input.blobSha);
     } catch {
       summary.failed.push(input.path);
     }
     options.onProgress?.({ done: i + 1, total: todo.length });
     await yieldToUi();
+  }
+
+  // Unchanged notes whose render is missing (it failed earlier, or renders were switched on).
+  if (renderer) {
+    const handled = new Set(todo.map((f) => f.path));
+    for (const f of files) {
+      if (handled.has(f.path) || oldRenders.get(f.path) !== null) continue;
+      try {
+        await renderOne(f.path, await source.read(f.path), f.blobSha);
+      } catch {
+        summary.renderFailed.push(f.path);
+      }
+      await yieldToUi();
+    }
   }
 
   const gone = [...stored.keys()].filter((p) => !known.has(p));
@@ -178,6 +234,12 @@ export async function indexFiles(
       for (const p of gone) await filesRepo.remove(d, p);
     });
     summary.removed = gone.length;
+    if (renderer) {
+      for (const p of gone) {
+        const old = oldRenders.get(p);
+        if (old) await renderer.remove(old).catch(() => undefined);
+      }
+    }
   }
 
   if (summary.failed.length === 0) await metaRepo.set(db, 'index_version', String(INDEX_VERSION));
@@ -193,6 +255,8 @@ export async function indexFiles(
     skipped: summary.skipped,
     removed: summary.removed,
     failed: summary.failed.length,
+    rendered: summary.rendered,
+    renderFailed: summary.renderFailed.length,
     sections: summary.sections,
     chunks: summary.chunks,
     cards: summary.cards.added + summary.cards.updated,

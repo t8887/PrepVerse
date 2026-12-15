@@ -8,6 +8,7 @@ import {
   type IndexSummary,
 } from './indexer';
 import { parseManifest } from './manifest';
+import { createDeviceRenderPort } from './renderRuntime';
 import { MANIFEST_FILE } from './syncService';
 
 function contentDir(): Directory {
@@ -50,6 +51,7 @@ export async function indexFromDevice(
   return indexFiles(db, createDeviceContentSource(), manifest.files, {
     commit: manifest.commit,
     force,
+    render: createDeviceRenderPort(),
     ...(onProgress ? { onProgress } : {}),
   });
 }

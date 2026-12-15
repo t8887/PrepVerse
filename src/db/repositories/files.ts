@@ -89,6 +89,14 @@ export const filesRepo = {
     return new Map(rows.map((r) => [r.path, r.blob_sha]));
   },
 
+  /** Render path for every indexed file (null when it has no cached render). */
+  async renderPaths(db: Db): Promise<Map<string, string | null>> {
+    const rows = await db.all<{ path: string; render_path: string | null }>(
+      'SELECT path, render_path FROM files',
+    );
+    return new Map(rows.map((r) => [r.path, r.render_path]));
+  },
+
   /** Records where the rendered HTML for a file is cached. */
   async setRenderPath(db: Db, path: string, renderPath: string | null): Promise<void> {
     await db.run('UPDATE files SET render_path = ? WHERE path = ?', [renderPath, path]);

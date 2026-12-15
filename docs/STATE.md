@@ -1,8 +1,10 @@
 # State
 
-Phase: P0 (device spikes P0-T04/T05 wait for the Android dev build) · P1 started early · Next task: P1-T06 (render cache)
+Phase: P0 (device spikes P0-T04/T05 wait for the Android dev build) · P1 started early · Next task: P1-T09 (search service, pure and Node-testable); P1-T07/T08/T10 are UI and need the dev build
 
 ## Log (newest first, one line per session)
+
+- 2026-12-15 · P1-T06 · render cache done (markdown-it pipeline: data-line, shared-slugger heading ids, H2 sections, table wrap, highlight.js, link rewriting, wikilinks, Watch cards, image placeholders, allow-list sanitiser, page template with both themes + CSP; indexer renders and stores render_path); typecheck, lint, 381 tests, check:tokens pass; real repo (141 notes): heading ids equal parser anchors in all 141 files, 0 unsafe outputs, 9 Mermaid notes, 9 Watch cards, 47 dead links, 5.6 s total on the PC (97k-word note 469 ms, 8.6 MB of HTML); visual check and first-paint budget PENDING (reader is P1-T07) · 125 new tests
 
 - 2026-12-15 · P1-T05 · incremental sync + runner + controller + daily background task done (headless; pull-to-refresh and Settings › Sync UI deferred to P1-T08/T11, D-049); typecheck, lint, 256 tests, check:tokens pass; live read-only check against api.github.com passed (commit, tree 195 blobs / 141 notes, raw sha match, tarball via codeload, self-diff 0 changes; 4 of 60 calls); on-device acceptance PENDING (needs screens and a dev build) · 52 new tests
 

@@ -4,6 +4,7 @@ import { createDeviceContentFs } from './contentFsRuntime';
 import { createDeviceContentStore } from './contentStoreRuntime';
 import { createDeviceGithubClient } from './githubRuntime';
 import { createDeviceContentSource } from './indexRuntime';
+import { createDeviceRenderPort } from './renderRuntime';
 import type { SyncRunnerDeps } from './syncRunner';
 
 /** True when the device reports a connection (and the internet is not known to be unreachable). */
@@ -26,6 +27,7 @@ export function createDeviceSyncDeps(db: Db): SyncRunnerDeps {
     store: createDeviceContentStore(),
     db,
     source: createDeviceContentSource(),
+    render: createDeviceRenderPort(),
     isOnline,
   };
 }

@@ -1,7 +1,7 @@
 import type { Db } from '../db/Db';
 import { GithubError, rateLimitMessage, type GithubClient } from './github';
 import { incrementalSync, type ContentStore } from './incrementalSync';
-import { indexFiles, type ContentSource, type IndexSummary } from './indexer';
+import { indexFiles, type ContentSource, type IndexSummary, type RenderPort } from './indexer';
 import { firstSync, SyncError, type ContentFs, type SyncProgress } from './syncService';
 
 /** Everything one sync run needs. */
@@ -11,6 +11,8 @@ export interface SyncRunnerDeps {
   store: ContentStore;
   db: Db;
   source: ContentSource;
+  /** Renders notes to cached HTML while indexing (omit to skip rendering). */
+  render?: RenderPort;
   /** Quick connectivity check so offline fails fast instead of after the retry backoff. */
   isOnline?: () => Promise<boolean>;
   onProgress?: (p: SyncProgress) => void;
@@ -112,6 +114,7 @@ export async function runSync(deps: SyncRunnerDeps): Promise<SyncOutcome> {
 
     const index = await indexFiles(deps.db, deps.source, files, {
       commit: manifest.commit,
+      ...(deps.render ? { render: deps.render } : {}),
       ...(deps.yieldToUi ? { yieldToUi: deps.yieldToUi } : {}),
       ...(deps.now ? { now: deps.now } : {}),
       onProgress: (p) => report({ phase: 'indexing', filesDone: p.done, filesTotal: p.total }),

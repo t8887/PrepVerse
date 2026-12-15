@@ -16,6 +16,8 @@ const okOutcome: SyncOutcome = {
     skipped: 0,
     removed: 0,
     failed: [],
+    rendered: 0,
+    renderFailed: [],
     sections: 0,
     chunks: 0,
     links: 0,
