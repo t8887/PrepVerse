@@ -19,6 +19,8 @@ export interface GenerateResult {
 
 /** Stateless text-generation provider. */
 export interface Generator {
+  /** Human-readable model name shown in the UI (e.g. "Qwen3 1.7B"). */
+  name: string;
   /** Maximum context tokens this generator supports (used by retrieval budget). */
   contextTokens: number;
   generate(

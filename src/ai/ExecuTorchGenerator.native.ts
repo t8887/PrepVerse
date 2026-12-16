@@ -7,6 +7,7 @@ export type { GenerateRequest, GenerateResult, Generator };
 type LLMSession = Awaited<ReturnType<typeof createLLMChatSession>>;
 
 const IDLE_MS = 5 * 60 * 1000;
+const MODEL_NAME = 'Qwen3 1.7B';
 
 let session: LLMSession | null = null;
 let idleTimer: ReturnType<typeof setTimeout> | null = null;
@@ -54,7 +55,7 @@ async function ensureSession(): Promise<LLMSession> {
 export async function loadGenerator(): Promise<Generator> {
   await ensureSession();
   // Qwen3 1.7B context is 32 K; cap at 4 096 to match the retrieval note budget.
-  return { contextTokens: 4096, generate };
+  return { name: MODEL_NAME, contextTokens: 4096, generate };
 }
 
 /** Disposes the session and cancels the idle timer. */

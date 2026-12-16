@@ -20,3 +20,5 @@ export { highlightsRepo } from './highlights';
 export type { HighlightRow } from './highlights';
 export { gapsRepo } from './gaps';
 export type { GapRow } from './gaps';
+export { askRepo } from './ask';
+export type { AskThreadRow, AskMessageRow } from './ask';
