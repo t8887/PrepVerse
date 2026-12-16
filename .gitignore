@@ -11,3 +11,5 @@ test/fixtures/full/
 parse-report.json
 .env*
 npm-debug.*
+*.db
+RESTRUCTURE-PROMPT.md
