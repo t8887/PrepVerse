@@ -1,0 +1,132 @@
+[
+  {
+    "id": "e01",
+    "q": "How do debounce and throttle differ, and how would I code them?",
+    "expectPath": "01-JavaScript/04-mnc-frequently-asked.md",
+    "expectQuestion": "Implement debounce and throttle"
+  },
+  {
+    "id": "e02",
+    "q": "Difference between a deep copy and a shallow copy in JS",
+    "expectPath": "01-JavaScript/04-mnc-frequently-asked.md",
+    "expectQuestion": "What is the difference between deep copy and shallow copy?"
+  },
+  {
+    "id": "e03",
+    "q": "Write a once() helper that only runs a function the first time",
+    "expectPath": "01-JavaScript/04-mnc-frequently-asked.md",
+    "expectQuestion": "Create a function that runs only once"
+  },
+  {
+    "id": "e04",
+    "q": "Why pick TypeScript over plain JavaScript?",
+    "expectPath": "02-TypeScript/06-mnc-frequently-asked.md",
+    "expectQuestion": "What is TypeScript and why use it over JavaScript?"
+  },
+  {
+    "id": "e05",
+    "q": "How do conditional types work in TS?",
+    "expectPath": "02-TypeScript/06-mnc-frequently-asked.md",
+    "expectQuestion": "What are conditional types?"
+  },
+  {
+    "id": "e06",
+    "q": "How would I build Pick<T, K> myself?",
+    "expectPath": "02-TypeScript/06-mnc-frequently-asked.md",
+    "expectQuestion": "Implement Pick<T, K> from scratch"
+  },
+  {
+    "id": "e07",
+    "q": "Does Node.js run on a single thread?",
+    "expectPath": "03-NodeJS/06-mnc-frequently-asked.md",
+    "expectQuestion": "Is Node.js single-threaded? Explain."
+  },
+  {
+    "id": "e08",
+    "q": "Worker threads or cluster mode: when do I use which?",
+    "expectPath": "03-NodeJS/06-mnc-frequently-asked.md",
+    "expectQuestion": "When would you use Worker Threads vs Cluster mode?"
+  },
+  {
+    "id": "e09",
+    "q": "How should a Node app deal with uncaught exceptions and unhandled rejections?",
+    "expectPath": "03-NodeJS/06-mnc-frequently-asked.md",
+    "expectQuestion": "How do you handle uncaught exceptions and unhandled rejections?"
+  },
+  {
+    "id": "e10",
+    "q": "CommonJS versus ES modules in Node",
+    "expectPath": "03-NodeJS/06-mnc-frequently-asked.md",
+    "expectQuestion": "CommonJS vs ES Modules?"
+  },
+  {
+    "id": "e11",
+    "q": "useRef vs useState: what's the difference?",
+    "expectPath": "04-React/06-mnc-frequently-asked.md",
+    "expectQuestion": "What is the difference between useRef and useState?"
+  },
+  {
+    "id": "e12",
+    "q": "When should I reach for useTransition?",
+    "expectPath": "04-React/06-mnc-frequently-asked.md",
+    "expectQuestion": "What is useTransition? When to use it?"
+  },
+  {
+    "id": "e13",
+    "q": "How do you do code splitting in a React app?",
+    "expectPath": "04-React/06-mnc-frequently-asked.md",
+    "expectQuestion": "What is code splitting? How to implement in React?"
+  },
+  {
+    "id": "e14",
+    "q": "How does createAsyncThunk track loading and error state?",
+    "expectPath": "05-Redux/03-mnc-frequently-asked.md",
+    "expectQuestion": "What is createAsyncThunk? How does it handle loading states?"
+  },
+  {
+    "id": "e15",
+    "q": "Why does Redux insist on immutable updates?",
+    "expectPath": "05-Redux/03-mnc-frequently-asked.md",
+    "expectQuestion": "Why is immutability important in Redux?"
+  },
+  {
+    "id": "e16",
+    "q": "Strategies for invalidating a cache",
+    "expectPath": "07-System-Design/04-mnc-frequently-asked.md",
+    "expectQuestion": "How do you handle cache invalidation?"
+  },
+  {
+    "id": "e17",
+    "q": "Explain eventual consistency",
+    "expectPath": "07-System-Design/04-mnc-frequently-asked.md",
+    "expectQuestion": "What is eventual consistency?"
+  },
+  {
+    "id": "e18",
+    "q": "How do I find a cycle in a linked list?",
+    "expectPath": "08-DSA/11-mnc-frequently-asked.md",
+    "expectQuestion": "Detect cycle in a linked list"
+  },
+  {
+    "id": "e19",
+    "q": "Best way to split documents into chunks for RAG",
+    "expectPath": "09-Agentic-AI/03-mnc-frequently-asked.md",
+    "expectQuestion": "How do you chunk documents for RAG?"
+  },
+  {
+    "id": "e20",
+    "q": "What is LangGraph used for?",
+    "expectPath": "09-Agentic-AI/03-mnc-frequently-asked.md",
+    "expectQuestion": "What is LangGraph?"
+  },
+  {
+    "id": "n01",
+    "q": "How does Flutter rebuild its widget tree?",
+    "expect": "NOT_IN_NOTES"
+  },
+  {
+    "id": "n02",
+    "q": "Explain Rust's borrow checker",
+    "expect": "NOT_IN_NOTES"
+  }
+]
