@@ -9,6 +9,8 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { Embedder } from '../../src/ai/embeddingJob';
+import { loadEmbedder, disposeEmbedder } from '../../src/ai/ExecuTorchEmbedder';
 import type { ChunkKind } from '../../src/content/types';
 import { useDbState } from '../../src/db/DbProvider';
 import { recentSearchesRepo } from '../../src/db/repositories/recentSearches';
@@ -183,6 +185,7 @@ export default function SearchScreen() {
   const [query, setQuery] = useState('');
   const [kindFilter, setKindFilter] = useState<ChunkKind | null>(null);
   const [includeMeta, setIncludeMeta] = useState(false);
+  const [byMeaning, setByMeaning] = useState(false);
   const [groups, setGroups] = useState<FileGroup[]>([]);
   const [total, setTotal] = useState(0);
   const [hasMore, setHasMore] = useState(false);
@@ -190,6 +193,8 @@ export default function SearchScreen() {
   const [loading, setLoading] = useState(false);
   const [recents, setRecents] = useState<string[]>([]);
   const pageRef = useRef(0);
+  const embedderRef = useRef<Embedder | null>(null);
+  const embedderLoadingRef = useRef(false);
 
   // Load recent searches on mount
   useEffect(() => {
@@ -197,7 +202,15 @@ export default function SearchScreen() {
     recentSearchesRepo.list(dbState.db).then(setRecents).catch(() => undefined);
   }, [dbState]);
 
-  async function runSearch(q: string, kf: ChunkKind | null, meta: boolean, pg: number) {
+  // Dispose embedder when the screen unmounts
+  useEffect(() => {
+    return () => {
+      embedderRef.current = null;
+      disposeEmbedder();
+    };
+  }, []);
+
+  async function runSearch(q: string, kf: ChunkKind | null, meta: boolean, bm: boolean, pg: number) {
     if (dbState.status !== 'ready') return;
     if (!q.trim()) {
       setGroups([]);
@@ -207,9 +220,33 @@ export default function SearchScreen() {
     }
     setLoading(true);
     try {
+      // Lazily load the embedder when "By meaning" is on
+      if (bm && !embedderRef.current && !embedderLoadingRef.current) {
+        embedderLoadingRef.current = true;
+        try {
+          embedderRef.current = await loadEmbedder();
+        } catch {
+          // Embedder unavailable (e.g. web bundle); byMeaning falls back to keyword only
+        } finally {
+          embedderLoadingRef.current = false;
+        }
+      }
+
+      let queryEmbedding: Uint8Array | undefined;
+      if (bm && embedderRef.current) {
+        try {
+          const f32 = await embedderRef.current.embed(q);
+          queryEmbedding = new Uint8Array(f32.buffer);
+        } catch {
+          // Embedding failed; fall back to keyword only
+        }
+      }
+
       const result = await search(dbState.db, q, {
         kind: kf,
         includeMeta: meta,
+        byMeaning: bm,
+        queryEmbedding,
         page: pg,
       });
       if (pg === 0) {
@@ -234,33 +271,44 @@ export default function SearchScreen() {
   function handleDebouncedQuery(v: string) {
     setQuery(v);
     pageRef.current = 0;
-    void runSearch(v, kindFilter, includeMeta, 0);
+    void runSearch(v, kindFilter, includeMeta, byMeaning, 0);
   }
 
   function handleKindChange(kf: ChunkKind | null) {
     setKindFilter(kf);
     pageRef.current = 0;
-    void runSearch(query, kf, includeMeta, 0);
+    void runSearch(query, kf, includeMeta, byMeaning, 0);
   }
 
   function handleMetaToggle() {
     const next = !includeMeta;
     setIncludeMeta(next);
     pageRef.current = 0;
-    void runSearch(query, kindFilter, next, 0);
+    void runSearch(query, kindFilter, next, byMeaning, 0);
+  }
+
+  function handleMeaningToggle() {
+    const next = !byMeaning;
+    setByMeaning(next);
+    if (!next) {
+      embedderRef.current = null;
+      disposeEmbedder();
+    }
+    pageRef.current = 0;
+    void runSearch(query, kindFilter, includeMeta, next, 0);
   }
 
   function handleLoadMore() {
     if (!hasMore || loading) return;
     const next = page + 1;
-    void runSearch(query, kindFilter, includeMeta, next);
+    void runSearch(query, kindFilter, includeMeta, byMeaning, next);
   }
 
   function handleSelectRecent(q: string) {
     setRawInput(q);
     setQuery(q);
     pageRef.current = 0;
-    void runSearch(q, kindFilter, includeMeta, 0);
+    void runSearch(q, kindFilter, includeMeta, byMeaning, 0);
   }
 
   const renderGroup = useCallback(
@@ -328,6 +376,11 @@ export default function SearchScreen() {
           label="Meta"
           active={includeMeta}
           onPress={handleMetaToggle}
+        />
+        <Chip
+          label="By meaning"
+          active={byMeaning}
+          onPress={handleMeaningToggle}
         />
       </ScrollView>
 

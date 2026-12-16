@@ -16,6 +16,10 @@ export interface SearchOptions {
   kind?: ChunkKind | null;
   /** Zero-based page number (default: 0). */
   page?: number;
+  /** Add a vector (KNN) list to RRF when true (default: false). */
+  byMeaning?: boolean;
+  /** Pre-computed embedding of the query as a Uint8Array (float32 LE bytes). Required when byMeaning is true. */
+  queryEmbedding?: Uint8Array;
 }
 
 /** One matching chunk within a file group. */
@@ -61,6 +65,8 @@ interface NormOptions {
   folder: string | null;
   kind: ChunkKind | null;
   page: number;
+  byMeaning: boolean;
+  queryEmbedding: Uint8Array | undefined;
 }
 
 function normalize(o?: SearchOptions): NormOptions {
@@ -70,6 +76,8 @@ function normalize(o?: SearchOptions): NormOptions {
     folder: o?.folder ?? null,
     kind: o?.kind ?? null,
     page: o?.page ?? 0,
+    byMeaning: o?.byMeaning ?? false,
+    queryEmbedding: o?.queryEmbedding,
   };
 }
 
@@ -139,6 +147,57 @@ async function runTri(db: Db, matchExpr: string, opts: NormOptions): Promise<Raw
      LIMIT 30`,
     params,
   );
+}
+
+/** Builds and executes the vector KNN list (§8.2 meaning list). */
+async function runVec(db: Db, embedding: Uint8Array, opts: NormOptions): Promise<RawHit[]> {
+  // Step 1: KNN query — returns rowids sorted by ascending distance (most similar first)
+  let vecRows: { id: number; distance: number }[];
+  try {
+    vecRows = await db.all<{ id: number; distance: number }>(
+      'SELECT rowid AS id, distance FROM chunk_vec WHERE embedding MATCH ? AND k = 60',
+      [embedding],
+    );
+  } catch {
+    return [];
+  }
+  if (vecRows.length === 0) return [];
+
+  // Step 2: fetch full chunk data with the same filters as keyword/trigram lists
+  const ids = vecRows.map((r) => r.id);
+  const ph = ids.map(() => '?').join(',');
+  const extra: string[] = [`c.id IN (${ph})`];
+  const params: (string | number)[] = [...ids];
+
+  if (!opts.showPrivate) extra.push('c.is_private = 0');
+  if (!opts.includeMeta) extra.push('c.is_meta = 0');
+  if (opts.folder) {
+    extra.push('c.path LIKE ?');
+    params.push(`${opts.folder}/%`);
+  }
+  if (opts.kind) {
+    extra.push('c.kind = ?');
+    params.push(opts.kind);
+  }
+
+  type ChunkRow = Omit<RawHit, 'score' | 'snip'>;
+  const chunkRows = await db.all<ChunkRow>(
+    `SELECT c.id, c.path, f.title, c.kind, c.heading_path, c.anchor, c.start_line,
+            c.card_id, c.is_meta
+     FROM chunks c
+     JOIN files f ON f.path = c.path
+     WHERE ${extra.join(' AND ')}`,
+    params,
+  );
+
+  // Sort filtered rows by ascending distance (preserve KNN rank order)
+  const distMap = new Map(vecRows.map((r) => [r.id, r.distance]));
+  const sorted = chunkRows
+    .filter((r) => distMap.has(r.id))
+    .sort((a, b) => distMap.get(a.id)! - distMap.get(b.id)!);
+
+  // Negate distance so the sign convention matches bm25 (more relevant = higher magnitude)
+  return sorted.map((r) => ({ ...r, score: -(distMap.get(r.id)!), snip: '' }));
 }
 
 function toSearchHit(h: RankedHit): SearchHit {
@@ -216,8 +275,19 @@ export async function search(
     }
   }
 
+  // Vector list: run when byMeaning is on and a query embedding was supplied
+  let vecHits: RawHit[] = [];
+  if (opts.byMeaning && opts.queryEmbedding) {
+    try {
+      vecHits = await runVec(db, opts.queryEmbedding, opts);
+    } catch {
+      // Vec table may be empty or not yet populated; fall back to keyword only
+    }
+  }
+
   const lists: RawHit[][] = [kwHits];
   if (triHits.length > 0) lists.push(triHits);
+  if (vecHits.length > 0) lists.push(vecHits);
 
   const ranked = rrfRank(lists, fts.terms);
   const total = ranked.length;

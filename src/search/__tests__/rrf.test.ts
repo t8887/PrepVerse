@@ -102,4 +102,31 @@ describe('rrfRank', () => {
     const ids = result.map((h) => h.id);
     expect(ids.filter((id) => id === 5)).toHaveLength(1);
   });
+
+  // Three-list RRF (keyword + trigram + meaning)
+  it('accumulates scores from three lists', () => {
+    // hit(1) appears at rank 1 in all three lists
+    const result = rrfRank(
+      [[hit(1), hit(2)], [hit(1), hit(3)], [hit(1), hit(4)]],
+      [],
+    );
+    const r1 = result.find((h) => h.id === 1)!;
+    expect(r1.score).toBeCloseTo(1 / 61 + 1 / 61 + 1 / 61);
+  });
+
+  it('hit in three lists outranks hit in one list', () => {
+    const result = rrfRank(
+      [[hit(1), hit(2)], [hit(1), hit(3)], [hit(1), hit(4)]],
+      [],
+    );
+    expect(result[0]!.id).toBe(1);
+  });
+
+  it('third list contributes independently to rank', () => {
+    // hit(1) only in list 3 at rank 1; hit(2) only in lists 1+2 at rank 1
+    const listOnly3 = rrfRank([[], [], [hit(1)]], []);
+    const listTwo = rrfRank([[hit(2)], [hit(2)], []], []);
+    // hit in two lists scores higher than hit in one list
+    expect(listTwo[0]!.score).toBeGreaterThan(listOnly3[0]!.score);
+  });
 });
