@@ -18,3 +18,5 @@ export { bookmarksRepo } from './bookmarks';
 export type { BookmarkRow } from './bookmarks';
 export { highlightsRepo } from './highlights';
 export type { HighlightRow } from './highlights';
+export { gapsRepo } from './gaps';
+export type { GapRow } from './gaps';
