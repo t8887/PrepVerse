@@ -4,7 +4,7 @@ import { FlatList, Linking, Pressable, StyleSheet, TextInput, View } from 'react
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { runtime } from '../../src/platform/runtime';
 import { useDbState } from '../../src/db/DbProvider';
-import { bookmarksRepo, filesRepo, highlightsRepo, progressRepo, type FileRow } from '../../src/db/repositories';
+import { bookmarksRepo, chunksRepo, filesRepo, highlightsRepo, linksRepo, progressRepo, type FileRow } from '../../src/db/repositories';
 import { NoteWebView } from '../../src/reader/NoteWebView';
 import type { NoteWebViewHandle } from '../../src/reader/NoteWebView.types';
 import {
@@ -84,6 +84,10 @@ export default function NoteScreen() {
   const [findCount, setFindCount] = useState(0);
   const [findIndex, setFindIndex] = useState(0);
 
+  const [linksOpen, setLinksOpen] = useState(false);
+  const [backlinks, setBacklinks] = useState<{ path: string; title: string }[]>([]);
+  const [related, setRelated] = useState<{ path: string; title: string }[]>([]);
+
   // The newest values, for callbacks that outlive a render.
   const latest = useRef({ params, scheme: roles.scheme, load, dbState, path, key });
   useEffect(() => {
@@ -118,6 +122,28 @@ export default function NoteScreen() {
       cancelled = true;
     };
   }, [dbState, path, key]);
+
+  // Load backlinks and related-by-meaning when the note is ready.
+  useEffect(() => {
+    if (dbState.status !== 'ready' || load.kind !== 'ready') return;
+    const db = dbState.db;
+    let cancelled = false;
+
+    linksRepo.incomingWithTitle(db, path).then((rows) => {
+      if (!cancelled) setBacklinks(rows);
+    }).catch(() => log('reader.backlinks-failed'));
+
+    // Related by meaning: use the note's first embedded chunk as the query vector.
+    chunksRepo.firstEmbeddedId(db, path).then(async (chunkId) => {
+      if (!chunkId || cancelled) return;
+      const blob = await chunksRepo.getEmbeddingBlob(db, chunkId);
+      if (!blob || cancelled) return;
+      const rows = await chunksRepo.nearbyNotes(db, blob, path, 5);
+      if (!cancelled) setRelated(rows);
+    }).catch(() => log('reader.related-failed'));
+
+    return () => { cancelled = true; };
+  }, [dbState, path, load.kind]);
 
   const saveProgress = useCallback((p: { pct: number; anchor: string }) => {
     const { dbState: s, path: notePath } = latest.current;
@@ -259,6 +285,9 @@ export default function NoteScreen() {
         {load.kind === 'ready' && headings.length > 0 ? (
           <Button label="Contents" variant="ghost" onPress={() => setContentsOpen(true)} />
         ) : null}
+        {load.kind === 'ready' ? (
+          <Button label="Links" variant="ghost" onPress={() => setLinksOpen(true)} />
+        ) : null}
       </View>
       {load.kind === 'ready' || load.kind === 'missing-render' ? (
         <View style={styles.pills}>
@@ -364,6 +393,57 @@ export default function NoteScreen() {
               </AppText>
             </Pressable>
           )}
+        />
+      </Sheet>
+      <Sheet visible={linksOpen} title="Links & Related" onClose={() => setLinksOpen(false)}>
+        <FlatList
+          data={[
+            ...backlinks.map((r) => ({ kind: 'back' as const, path: r.path, title: r.title })),
+            ...related.map((r) => ({ kind: 'related' as const, path: r.path, title: r.title })),
+          ]}
+          keyExtractor={(it, i) => `${it.kind}-${it.path}-${i}`}
+          ListHeaderComponent={backlinks.length === 0 && related.length === 0 ? (
+            <AppText tone="muted" style={{ padding: space[4] }}>No backlinks or related notes found.</AppText>
+          ) : undefined}
+          renderItem={({ item, index }) => {
+            const prevKind = index === 0 ? null
+              : (backlinks.length > 0 && index === backlinks.length) ? 'back' : null;
+            const showHeader = index === 0
+              ? item.kind === 'back' ? 'Backlinks' : 'Related by meaning'
+              : prevKind === 'back' && item.kind === 'related' ? 'Related by meaning' : null;
+            return (
+              <>
+                {showHeader ? (
+                  <AppText
+                    variant="cardTitle"
+                    tone="muted"
+                    style={{ paddingHorizontal: space[4], paddingTop: space[3], paddingBottom: space[1] }}
+                  >
+                    {showHeader}
+                  </AppText>
+                ) : null}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Open ${item.title}`}
+                  onPress={() => {
+                    setLinksOpen(false);
+                    router.push({
+                      pathname: '/note/[...path]',
+                      params: { path: item.path.split('/') },
+                    } as unknown as Parameters<typeof router.push>[0]);
+                  }}
+                  style={({ pressed }) => [
+                    styles.row,
+                    { paddingHorizontal: space[4] },
+                    pressed && { backgroundColor: roles.accentTint },
+                  ]}
+                >
+                  <AppText numberOfLines={1}>{item.title}</AppText>
+                  <MonoLabel>{item.path}</MonoLabel>
+                </Pressable>
+              </>
+            );
+          }}
         />
       </Sheet>
     </View>

@@ -89,6 +89,74 @@ export const chunksRepo = {
     });
   },
 
+  /** Id of the first embedded chunk for a path, or null if none. */
+  async firstEmbeddedId(db: Db, path: string): Promise<number | null> {
+    const r = await db.get<{ id: number }>(
+      `SELECT c.id FROM chunks c
+       JOIN chunk_vec cv ON cv.rowid = c.id
+       WHERE c.path = ?
+       ORDER BY c.id LIMIT 1`,
+      [path],
+    );
+    return r?.id ?? null;
+  },
+
+  /** Retrieves the raw embedding blob for a chunk id, or null if not stored. */
+  async getEmbeddingBlob(db: Db, id: number): Promise<Uint8Array | null> {
+    const r = await db.get<{ embedding: Uint8Array | null }>(
+      'SELECT embedding FROM chunk_vec WHERE rowid = ?',
+      [id],
+    );
+    if (!r?.embedding) return null;
+    return r.embedding instanceof Uint8Array ? r.embedding : new Uint8Array(r.embedding);
+  },
+
+  /**
+   * Finds the top `limit` notes (excluding `excludePath`) most similar to the
+   * given embedding. Returns [] when chunk_vec is empty or the query fails.
+   */
+  async nearbyNotes(
+    db: Db,
+    embedding: Uint8Array,
+    excludePath: string,
+    limit = 5,
+  ): Promise<{ path: string; title: string }[]> {
+    try {
+      const knn = await db.all<{ id: number; distance: number }>(
+        'SELECT rowid AS id, distance FROM chunk_vec WHERE embedding MATCH ? AND k = ?',
+        [embedding, limit * 4],
+      );
+      if (knn.length === 0) return [];
+      const idList = knn.map((r) => r.id);
+      const distMap = new Map(knn.map((r) => [r.id, r.distance]));
+
+      const rows = await db.all<{ id: number; path: string; title: string }>(
+        `SELECT c.id, c.path, f.title
+         FROM chunks c
+         JOIN files f ON f.path = c.path
+         WHERE c.id IN (${idList.map(() => '?').join(',')})
+           AND c.path != ?
+           AND c.is_private = 0`,
+        [...idList, excludePath],
+      );
+
+      // Group by path, keep the nearest chunk distance per note.
+      const best = new Map<string, { title: string; distance: number }>();
+      for (const row of rows) {
+        const d = distMap.get(row.id) ?? Infinity;
+        const prev = best.get(row.path);
+        if (!prev || d < prev.distance) best.set(row.path, { title: row.title, distance: d });
+      }
+
+      return [...best.entries()]
+        .sort((a, b) => a[1].distance - b[1].distance)
+        .slice(0, limit)
+        .map(([path, { title }]) => ({ path, title }));
+    } catch {
+      return [];
+    }
+  },
+
   /** Marks chunks as embedded. */
   async markEmbedded(db: Db, ids: readonly number[]): Promise<void> {
     await db.tx(async (d) => {

@@ -38,6 +38,18 @@ export const linksRepo = {
     ]);
   },
 
+  /** Distinct source files whose links point at a note, with their display titles. */
+  incomingWithTitle(db: Db, toPath: string): Promise<{ path: string; title: string }[]> {
+    return db.all<{ path: string; title: string }>(
+      `SELECT DISTINCT l.from_path AS path, f.title
+       FROM links l
+       JOIN files f ON f.path = l.from_path
+       WHERE l.to_path = ?
+       ORDER BY l.from_path`,
+      [toPath],
+    );
+  },
+
   /** Deletes every link leaving a note. */
   async removeForPath(db: Db, fromPath: string): Promise<void> {
     await db.run('DELETE FROM links WHERE from_path = ?', [fromPath]);
