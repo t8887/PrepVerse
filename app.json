@@ -10,6 +10,7 @@
     "icon": "./assets/images/icon.png",
     "android": {
       "package": "com.t8887.prepverse",
+      "versionCode": 5,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
