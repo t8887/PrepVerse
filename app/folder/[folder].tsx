@@ -21,7 +21,15 @@ function relativeDate(iso: string): string {
   return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 }
 
-function FileRow({ item, onPress }: { item: FolderFileRow; onPress: () => void }) {
+function FileRow({
+  item,
+  onPress,
+  onPackPress,
+}: {
+  item: FolderFileRow;
+  onPress: () => void;
+  onPackPress?: () => void;
+}) {
   const { roles } = useTheme();
   const hasStatus = item.status != null;
   const validStatuses: Status[] = ['todo', 'draft', 'solid', 'mastered', 'active', 'private'];
@@ -69,6 +77,16 @@ function FileRow({ item, onPress }: { item: FolderFileRow; onPress: () => void }
           <AppText variant="sm" tone="muted">
             {relativeDate(item.last_opened_at)}
           </AppText>
+        ) : null}
+        {item.is_private === 1 && item.question_count > 0 && onPackPress ? (
+          <Pressable
+            onPress={(e) => { e.stopPropagation(); onPackPress(); }}
+            accessibilityRole="button"
+            accessibilityLabel="Start interview pack"
+            hitSlop={8}
+          >
+            <AppText variant="sm" tone="accent">Start Pack →</AppText>
+          </Pressable>
         ) : null}
       </View>
     </Pressable>
@@ -123,6 +141,12 @@ export default function FolderScreen() {
                 pathname: '/note/[...path]',
                 params: { path: item.path.split('/') },
               })
+            }
+            onPackPress={() =>
+              // Route types are build-generated; '/pack/[...path]' appears after next expo start (D-092)
+              router.push(
+                { pathname: '/pack/[...path]', params: { path: item.path.split('/') } } as unknown as Parameters<typeof router.push>[0],
+              )
             }
           />
         )}
