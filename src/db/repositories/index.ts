@@ -24,3 +24,5 @@ export { askRepo } from './ask';
 export type { AskThreadRow, AskMessageRow } from './ask';
 export { reviewRepo } from './review';
 export type { QueueCardRow, TodayCounts } from './review';
+export { activityRepo } from './activity';
+export type { ActivityDay } from './activity';

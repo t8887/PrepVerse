@@ -13,19 +13,21 @@ import { useDbState } from '../../src/db/DbProvider';
 import type { CardRow } from '../../src/db/repositories/cards';
 import { metaRepo } from '../../src/db/repositories/meta';
 import { progressRepo } from '../../src/db/repositories/progress';
+import { activityRepo } from '../../src/db/repositories/activity';
+import type { ActivityDay } from '../../src/db/repositories/activity';
 import { createDeviceSyncDeps } from '../../src/sync/syncRuntime';
 import { runSync } from '../../src/sync/syncRunner';
 import { displayTitle } from '../../src/content/displayTitle';
 import { pickContinueReading } from '../../src/content/continueReading';
+import { computeStreak, toISTDate } from '../../src/review/streak';
 import { radius, space } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
-import { AppText, IconButton } from '../../src/ui';
+import { AppText, Button, Heatmap, IconButton } from '../../src/ui';
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
 function fmtDate(iso: string): string {
-  const d = new Date(iso);
-  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 /** Deterministic "question of the day": picks a card offset by day-of-year. */
@@ -41,11 +43,10 @@ async function getDailyCard(db: Parameters<typeof metaRepo.get>[0]): Promise<Car
   if (count === 0) return null;
 
   const offset = dayOfYear % count;
-  const row = await db.get<CardRow>(
+  return db.get<CardRow>(
     "SELECT * FROM cards WHERE active = 1 AND is_private = 0 AND has_answer = 1 ORDER BY id LIMIT 1 OFFSET ?",
     [offset],
   );
-  return row ?? null;
 }
 
 // ─── card widgets ─────────────────────────────────────────────────────────────
@@ -67,9 +68,13 @@ interface TodayData {
   dailyCard: CardRow | null;
   syncedCommit: string | null;
   syncedAt: string | null;
+  streak: number;
+  totalXP: number;
+  dueCount: number;
+  heatmap: Record<string, ActivityDay>;
 }
 
-/** Today: continue reading, question of the day, last sync. */
+/** Today: streak, XP, due count, heatmap, continue reading, question of the day, last sync. */
 export default function Today() {
   const { roles } = useTheme();
   const router = useRouter();
@@ -84,18 +89,23 @@ export default function Today() {
     const db = dbState.db;
 
     const synced = await metaRepo.get(db, 'synced_commit');
-
-    // If never synced, redirect to onboarding
     if (!synced) {
       router.replace('/onboarding');
       return;
     }
 
-    const [recent, card, syncedAt] = await Promise.all([
+    const now = new Date();
+    const [recent, card, syncedAt, activeDays, totalXP, dueCount, heatmapData] = await Promise.all([
       progressRepo.recent(db, 20),
       getDailyCard(db),
       metaRepo.get(db, 'synced_at'),
+      activityRepo.activeDays(db),
+      activityRepo.totalXP(db),
+      activityRepo.dueCount(db, now),
+      activityRepo.heatmap(db, 26),
     ]);
+
+    const { current: streak } = computeStreak(activeDays, toISTDate(now));
 
     let lastNote: TodayData['lastNote'] = null;
     const entry = pickContinueReading(recent.map(r => ({ path: r.path, read_pct: r.read_pct })));
@@ -108,7 +118,10 @@ export default function Today() {
       };
     }
 
-    setData({ lastNote, dailyCard: card, syncedCommit: synced, syncedAt });
+    setData({
+      lastNote, dailyCard: card, syncedCommit: synced, syncedAt,
+      streak, totalXP, dueCount, heatmap: heatmapData,
+    });
     setShowAnswer(false);
   }, [dbState, router]);
 
@@ -156,6 +169,40 @@ export default function Today() {
         </IconButton>
       </View>
 
+      {/* Streak + XP */}
+      <SectionCard title="Progress">
+        <View style={styles.statsRow}>
+          <View style={styles.statItem}>
+            <AppText variant="title">{data.streak}</AppText>
+            <AppText variant="label" tone="muted">day streak</AppText>
+          </View>
+          <View style={[styles.statDivider, { backgroundColor: roles.border }]} />
+          <View style={styles.statItem}>
+            <AppText variant="title">{data.totalXP}</AppText>
+            <AppText variant="label" tone="muted">total XP</AppText>
+          </View>
+        </View>
+        <Heatmap data={data.heatmap} weeks={26} />
+      </SectionCard>
+
+      {/* Due count + Start review */}
+      <SectionCard title="Review">
+        {data.dueCount > 0 ? (
+          <View style={styles.reviewRow}>
+            <AppText tone="soft">
+              {data.dueCount} card{data.dueCount !== 1 ? 's' : ''} due
+            </AppText>
+            <Button
+              label="Start review"
+              variant="primary"
+              onPress={() => router.push('/(tabs)/review' as never)}
+            />
+          </View>
+        ) : (
+          <AppText tone="muted">All caught up — no cards due right now.</AppText>
+        )}
+      </SectionCard>
+
       {/* Continue reading */}
       {data.lastNote ? (
         <SectionCard title="Continue reading">
@@ -200,9 +247,7 @@ export default function Today() {
       <SectionCard title="Sync">
         {data.syncedCommit ? (
           <>
-            <AppText tone="muted">
-              Commit {data.syncedCommit.slice(0, 7)}
-            </AppText>
+            <AppText tone="muted">Commit {data.syncedCommit.slice(0, 7)}</AppText>
             {data.syncedAt ? (
               <AppText tone="muted">Last synced {fmtDate(data.syncedAt)}</AppText>
             ) : null}
@@ -228,7 +273,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: space[2],
   },
-  heading: { marginBottom: space[2] },
   card: {
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
@@ -236,6 +280,15 @@ const styles = StyleSheet.create({
     gap: space[2],
   },
   cardTitle: {},
+  statsRow: { flexDirection: 'row', alignItems: 'center', gap: space[4] },
+  statItem: { alignItems: 'center', gap: 2 },
+  statDivider: { width: 1, height: 36 },
+  reviewRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space[3],
+  },
   noteTitle: { marginBottom: space[1] },
   question: { lineHeight: 24 },
   answer: { lineHeight: 24 },

@@ -10,10 +10,13 @@ import type { Card, CardStateRow } from '../../src/review/scheduler';
 import { buildQueue } from '../../src/review/queue';
 import type { QueueCard } from '../../src/review/queue';
 import { reviewRepo } from '../../src/db/repositories/review';
+import { activityRepo } from '../../src/db/repositories/activity';
 import { cardsRepo } from '../../src/db/repositories/cards';
 import type { CardRow } from '../../src/db/repositories/cards';
 import { useDbState } from '../../src/db/DbProvider';
 import { useSettings } from '../../src/settings/settingsStore';
+import { toISTDate } from '../../src/review/streak';
+import { xpForRating } from '../../src/review/xp';
 import { renderFragment } from '../../src/render/template';
 import { fontFamily, radius, space } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
@@ -164,7 +167,11 @@ export default function Review() {
     const now = nowRef.current;
     const fsrsCard = toFsrsCard(item.currentState, now);
     const record = scheduler.next(fsrsCard, now, grade);
-    const logId = await reviewRepo.save(db, item.queueCard.id, record);
+    const day = toISTDate(now);
+    const [logId] = await Promise.all([
+      reviewRepo.save(db, item.queueCard.id, record),
+      activityRepo.record(db, day, xpForRating(grade)),
+    ]);
 
     const undoEntry: UndoEntry = {
       itemIndex: sess.index,
