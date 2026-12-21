@@ -4,7 +4,7 @@ import { FlatList, Linking, Pressable, StyleSheet, TextInput, View } from 'react
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { runtime } from '../../src/platform/runtime';
 import { useDbState } from '../../src/db/DbProvider';
-import { bookmarksRepo, chunksRepo, filesRepo, highlightsRepo, linksRepo, progressRepo, type FileRow } from '../../src/db/repositories';
+import { bookmarksRepo, chunksRepo, filesRepo, highlightsRepo, linksRepo, missionRepo, progressRepo, type FileRow } from '../../src/db/repositories';
 import { NoteWebView } from '../../src/reader/NoteWebView';
 import type { NoteWebViewHandle } from '../../src/reader/NoteWebView.types';
 import {
@@ -87,6 +87,7 @@ export default function NoteScreen() {
   const [linksOpen, setLinksOpen] = useState(false);
   const [backlinks, setBacklinks] = useState<{ path: string; title: string }[]>([]);
   const [related, setRelated] = useState<{ path: string; title: string }[]>([]);
+  const [hasPrereqs, setHasPrereqs] = useState(false);
 
   // The newest values, for callbacks that outlive a render.
   const latest = useRef({ params, scheme: roles.scheme, load, dbState, path, key });
@@ -123,11 +124,15 @@ export default function NoteScreen() {
     };
   }, [dbState, path, key]);
 
-  // Load backlinks and related-by-meaning when the note is ready.
+  // Load backlinks, related-by-meaning, and prereq status when the note is ready.
   useEffect(() => {
     if (dbState.status !== 'ready' || load.kind !== 'ready') return;
     const db = dbState.db;
     let cancelled = false;
+
+    missionRepo.hasPrereqs(db, path).then((has) => {
+      if (!cancelled) setHasPrereqs(has);
+    }).catch(() => { /* non-critical */ });
 
     linksRepo.incomingWithTitle(db, path).then((rows) => {
       if (!cancelled) setBacklinks(rows);
@@ -287,6 +292,18 @@ export default function NoteScreen() {
         ) : null}
         {load.kind === 'ready' ? (
           <Button label="Links" variant="ghost" onPress={() => setLinksOpen(true)} />
+        ) : null}
+        {load.kind === 'ready' && hasPrereqs ? (
+          <Button
+            label="Mission"
+            variant="ghost"
+            onPress={() =>
+              router.push({
+                pathname: '/mission/[...path]',
+                params: { path: path.split('/') },
+              } as Parameters<typeof router.push>[0])
+            }
+          />
         ) : null}
       </View>
       {load.kind === 'ready' || load.kind === 'missing-render' ? (

@@ -32,3 +32,5 @@ export { widgetRepo } from './widget';
 export type { DuePublicCard } from './widget';
 export { graphRepo } from './graph';
 export type { GraphNode, GraphEdge } from './graph';
+export { missionRepo } from './mission';
+export type { PrereqEdge, MissionFile } from './mission';
