@@ -69,6 +69,27 @@ function titleFor(path: string, text: string, firstH1: string | undefined): stri
     .replace(/-/g, ' ');
 }
 
+/**
+ * Renders a markdown fragment (e.g. a card answer) to a self-contained HTML page that uses
+ * system fonts so it works with WebView `source={{ html }}` without file:// access.
+ */
+export function renderFragment(md: string): string {
+  const { html } = renderMarkdown(md, { path: '' });
+  return `<!DOCTYPE html>
+<html lang="en" data-scheme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+${themeCss()}
+${BASE_CSS}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;padding:16px 20px}
+</style>
+</head>
+<body><main class="note">${html}</main></body>
+</html>`;
+}
+
 /** Renders a whole note to a standalone HTML page. */
 export function renderNote(path: string, text: string, knownPaths?: ReadonlySet<string>): string {
   const r = renderMarkdown(text, { path, ...(knownPaths ? { knownPaths } : {}) });

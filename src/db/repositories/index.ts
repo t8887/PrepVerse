@@ -22,3 +22,5 @@ export { gapsRepo } from './gaps';
 export type { GapRow } from './gaps';
 export { askRepo } from './ask';
 export type { AskThreadRow, AskMessageRow } from './ask';
+export { reviewRepo } from './review';
+export type { QueueCardRow, TodayCounts } from './review';

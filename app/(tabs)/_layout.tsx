@@ -62,6 +62,19 @@ export default function TabsLayout() {
           ),
         }}
       />
+      <Tabs.Screen
+        name="review"
+        options={{
+          title: 'Review',
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? 'albums' : 'albums-outline'}
+              size={22}
+              color={String(color)}
+            />
+          ),
+        }}
+      />
     </Tabs>
   );
 }
