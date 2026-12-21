@@ -25,5 +25,15 @@ export type Graph = ReadonlyMap<string, ReadonlySet<string>>;
  *          not present in `graph`.
  */
 export function bfs(graph: Graph, start: string): Set<string> {
-  throw new Error('Not implemented — Onkar writes this body (R7)');
+  const ancestors = new Set<string>();
+  const queue: string[] = [...(graph.get(start) ?? [])];
+  while (queue.length > 0) {
+    const node = queue.shift()!;
+    if (ancestors.has(node)) continue;
+    ancestors.add(node);
+    for (const prereq of graph.get(node) ?? []) {
+      if (!ancestors.has(prereq)) queue.push(prereq);
+    }
+  }
+  return ancestors;
 }
