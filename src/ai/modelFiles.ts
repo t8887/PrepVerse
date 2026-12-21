@@ -57,13 +57,39 @@ function collectUrls(src: unknown): string[] {
 /** ExecuTorch config for a catalog entry (model + tokenizer paths as registry URLs). */
 export function getExecuTorchConfig(id: string): unknown | null {
   switch (id) {
-    case 'minilm-l6':  return models.textEmbeddings.ALL_MINILM_L6_V2.XNNPACK_INT8;
-    case 'qwen3-1.7b': return models.llm.QWEN3_1_7B.DEFAULT;
-    case 'qwen3-4b':   return models.llm.QWEN3_4B.DEFAULT;
-    case 'lfm2.5-1.2b': return models.llm.LFM2_5_1_2B.DEFAULT;
-    case 'llama3.2-3b': return models.llm.LLAMA3_2_3B.DEFAULT;
+    case 'minilm-l6':     return models.textEmbeddings.ALL_MINILM_L6_V2.XNNPACK_INT8;
+    case 'qwen3-1.7b':    return models.llm.QWEN3_1_7B.DEFAULT;
+    case 'qwen3-4b':      return models.llm.QWEN3_4B.DEFAULT;
+    case 'lfm2.5-1.2b':  return models.llm.LFM2_5_1_2B.DEFAULT;
+    case 'llama3.2-3b':  return models.llm.LLAMA3_2_3B.DEFAULT;
+    case 'whisper-base-en':  return models.speechToText.WHISPER.EN.BASE.XNNPACK_INT8;
+    case 'whisper-small-en': return models.speechToText.WHISPER.EN.SMALL.XNNPACK_INT8;
     default: return null;
   }
+}
+
+/**
+ * Returns the STT config (WhisperSttModel) for a given catalog entry id.
+ * Returns null for non-STT entries or entries without an ExecuTorch config.
+ */
+export function getSttConfig(id: string): unknown | null {
+  if (id !== 'whisper-base-en' && id !== 'whisper-small-en') return null;
+  return getExecuTorchConfig(id);
+}
+
+/**
+ * Picks the best available STT model id: prefers small for accuracy,
+ * falls back to base, returns null if neither is downloaded.
+ */
+export function pickSttModelId(
+  readyFn: (entry: CatalogEntry) => boolean,
+): string | null {
+  const stts = CATALOG.filter(e => e.kind === 'stt' && e.runtime === 'executorch');
+  const small = stts.find(e => e.id === 'whisper-small-en');
+  if (small && readyFn(small)) return small.id;
+  const base = stts.find(e => e.id === 'whisper-base-en');
+  if (base && readyFn(base)) return base.id;
+  return null;
 }
 
 // ---------------------------------------------------------------------------

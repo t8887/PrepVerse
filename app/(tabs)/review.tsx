@@ -3,7 +3,7 @@ import { requestWidgetUpdate } from 'react-native-android-widget';
 import { QotdWidgetDark, QotdWidgetLight } from '../../src/widget/QotdWidget';
 import { widgetRepo } from '../../src/db/repositories/widget';
 import { cancelReminder } from '../../src/notifications/reminder';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import RNWebView from 'react-native-webview';
@@ -108,6 +108,7 @@ interface SessionState {
 export default function Review() {
   const { roles } = useTheme();
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const dbState = useDbState();
   const { newCardsPerDay, showPrivate } = useSettings();
   const nowRef = useRef(new Date());
@@ -381,6 +382,12 @@ export default function Review() {
                 </Pressable>
               ))}
             </View>
+            <Button
+              label="Explain Drill"
+              variant="ghost"
+              onPress={() => router.push({ pathname: '/drill/[cardId]', params: { cardId: item.queueCard.id } })}
+              style={styles.drillBtn}
+            />
           </>
         ) : (
           <Button
@@ -445,6 +452,7 @@ const styles = StyleSheet.create({
     marginTop: space[1],
   },
   showBtn: { alignSelf: 'stretch' },
+  drillBtn: { alignSelf: 'stretch' },
   ratingsRow: { flexDirection: 'row', gap: space[2] },
   ratingBtn: {
     flex: 1,

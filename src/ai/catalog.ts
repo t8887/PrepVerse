@@ -96,6 +96,25 @@ export const CATALOG: CatalogEntry[] = [
     note: 'supported phones only (P2-T10)',
     source: {},
   },
+  {
+    id: 'whisper-base-en',
+    label: 'Whisper Base EN · fast STT',
+    kind: 'stt',
+    runtime: 'executorch',
+    sizeMB: 145,
+    license: 'MIT',
+    isDefault: true,
+    source: { executorch: 'speechToText.WHISPER.EN.BASE.XNNPACK_INT8' },
+  },
+  {
+    id: 'whisper-small-en',
+    label: 'Whisper Small EN · accurate STT',
+    kind: 'stt',
+    runtime: 'executorch',
+    sizeMB: 490,
+    license: 'MIT',
+    source: { executorch: 'speechToText.WHISPER.EN.SMALL.XNNPACK_INT8' },
+  },
 ];
 
 /** Benchmark result for one model, stored in MMKV. */
