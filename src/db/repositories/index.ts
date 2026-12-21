@@ -30,3 +30,5 @@ export { packRepo } from './pack';
 export type { PackCard, LinkedNote, PackData } from './pack';
 export { widgetRepo } from './widget';
 export type { DuePublicCard } from './widget';
+export { graphRepo } from './graph';
+export type { GraphNode, GraphEdge } from './graph';

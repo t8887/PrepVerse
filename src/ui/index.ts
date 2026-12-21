@@ -15,3 +15,4 @@ export { EmptyState } from './EmptyState';
 export { IconButton } from './IconButton';
 export { Heatmap } from './Heatmap';
 export { ProgressRing } from './ProgressRing';
+export { DotGrid } from './DotGrid';

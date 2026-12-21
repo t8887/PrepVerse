@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import {
@@ -19,6 +20,7 @@ import { useTheme } from '../../src/theme/useTheme';
 import {
   AppText,
   ErrorState,
+  IconButton,
   ProgressRing,
   SectionHeading,
   StatusPill,
@@ -132,7 +134,13 @@ export default function Library() {
     <View style={{ flex: 1, backgroundColor: roles.bg }}>
       {/* Header row */}
       <View style={[styles.header, { borderBottomColor: roles.border, paddingTop: insets.top + 12 }]}>
-        <AppText variant="title">Library</AppText>
+        <AppText variant="title" style={{ flex: 1 }}>Library</AppText>
+        <IconButton
+          onPress={() => router.push('/graph' as Parameters<typeof router.push>[0])}
+          accessibilityLabel="Knowledge graph"
+        >
+          <Ionicons name="git-network-outline" size={22} color={String(roles.textSoft)} />
+        </IconButton>
         <View style={styles.toggle}>
           <AppText variant="sm" tone="muted">
             Private
