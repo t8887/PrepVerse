@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDbState } from '../../src/db/DbProvider';
-import type { FolderSummary } from '../../src/db/repositories/library';
+import type { DomainRing, FolderSummary } from '../../src/db/repositories/library';
 import { libraryRepo } from '../../src/db/repositories/library';
 import { createDeviceSyncDeps } from '../../src/sync/syncRuntime';
 import { runSync } from '../../src/sync/syncRunner';
@@ -19,6 +19,7 @@ import { useTheme } from '../../src/theme/useTheme';
 import {
   AppText,
   ErrorState,
+  ProgressRing,
   SectionHeading,
   StatusPill,
 } from '../../src/ui';
@@ -27,7 +28,15 @@ function fmt(n: number): string {
   return n.toLocaleString('en-IN');
 }
 
-function FolderRow({ item, onPress }: { item: FolderSummary; onPress: () => void }) {
+function FolderRow({
+  item,
+  ring,
+  onPress,
+}: {
+  item: FolderSummary;
+  ring: DomainRing | undefined;
+  onPress: () => void;
+}) {
   const { roles } = useTheme();
   const pad2 = item.folder_no != null ? String(item.folder_no).padStart(2, '0') : '—';
   const meta = `${item.file_count} ${item.file_count === 1 ? 'file' : 'files'} · ${fmt(item.word_count)} words`;
@@ -44,7 +53,14 @@ function FolderRow({ item, onPress }: { item: FolderSummary; onPress: () => void
         },
       ]}
     >
-      <SectionHeading number={pad2} title={item.domain} meta={meta} />
+      <View style={styles.rowInner}>
+        <View style={{ flex: 1 }}>
+          <SectionHeading number={pad2} title={item.domain} meta={meta} />
+        </View>
+        {ring != null && ring.active > 0 ? (
+          <ProgressRing ratio={ring.ratio} size={32} strokeWidth={3} />
+        ) : null}
+      </View>
       <View style={styles.pills}>
         {item.is_private === 1 ? <StatusPill status="private" /> : null}
         {item.question_count > 0 ? (
@@ -63,6 +79,7 @@ export default function Library() {
   const dbState = useDbState();
   const insets = useSafeAreaInsets();
   const [folders, setFolders] = useState<FolderSummary[]>([]);
+  const [ringMap, setRingMap] = useState<Map<string, DomainRing>>(new Map());
   const [showPrivate, setShowPrivate] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
@@ -70,8 +87,12 @@ export default function Library() {
 
   const load = useCallback(
     async (db: NonNullable<Extract<typeof dbState, { status: 'ready' }>['db']>) => {
-      const rows = await libraryRepo.folders(db, showPrivate);
+      const [rows, rings] = await Promise.all([
+        libraryRepo.folders(db, showPrivate),
+        libraryRepo.domainRings(db),
+      ]);
       setFolders(rows);
+      setRingMap(new Map(rings.map((r) => [r.domain, r])));
     },
     [showPrivate],
   );
@@ -149,6 +170,7 @@ export default function Library() {
         renderItem={({ item }) => (
           <FolderRow
             item={item}
+            ring={ringMap.get(item.domain)}
             onPress={() =>
               router.push({
                 pathname: '/folder/[folder]',
@@ -208,6 +230,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: space[4],
     paddingBottom: space[3],
     overflow: 'hidden',
+  },
+  rowInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   pills: {
     flexDirection: 'row',

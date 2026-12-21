@@ -149,3 +149,120 @@ describe('libraryRepo.filesForFolder', () => {
     db.close();
   });
 });
+
+async function insertCard(
+  db: Awaited<ReturnType<typeof openMigratedDb>>,
+  id: string,
+  path: string,
+) {
+  await db.run(
+    `INSERT INTO cards(id, path, anchor, start_line, pattern, question, answer_md,
+       follow_ups, has_answer, is_private, active)
+     VALUES (?, ?, 'q1', 1, 'QH', 'Q?', 'A.', '[]', 1, 0, 1)`,
+    [id, path],
+  );
+}
+
+async function insertCardState(
+  db: Awaited<ReturnType<typeof openMigratedDb>>,
+  cardId: string,
+  stability: number,
+) {
+  await db.run(
+    `INSERT INTO card_state(card_id, due, stability, difficulty, elapsed_days,
+       scheduled_days, reps, lapses, state, last_review)
+     VALUES (?, datetime('now'), ?, 5.0, 0, 1, 1, 0, 2, datetime('now'))`,
+    [cardId, stability],
+  );
+}
+
+describe('libraryRepo.domainRings', () => {
+  it('returns empty array when no cards have been reviewed', async () => {
+    const db = await openMigratedDb();
+    await insertFile(db, { path: '01-JS/a.md', folder: '01-JS', folderNo: 1, domain: 'JavaScript' });
+    await insertCard(db, 'c1', '01-JS/a.md');
+    // no card_state row → no active cards
+    expect(await libraryRepo.domainRings(db)).toEqual([]);
+    db.close();
+  });
+
+  it('counts active and retained cards per domain', async () => {
+    const db = await openMigratedDb();
+    await insertFile(db, { path: '01-JS/a.md', folder: '01-JS', folderNo: 1, domain: 'JavaScript' });
+    await insertCard(db, 'c1', '01-JS/a.md');
+    await insertCard(db, 'c2', '01-JS/a.md');
+    await insertCardState(db, 'c1', 25); // retained (≥21)
+    await insertCardState(db, 'c2', 10); // not retained
+
+    const rings = await libraryRepo.domainRings(db);
+    expect(rings).toHaveLength(1);
+    expect(rings[0]!.domain).toBe('JavaScript');
+    expect(rings[0]!.active).toBe(2);
+    expect(rings[0]!.retained).toBe(1);
+    expect(rings[0]!.ratio).toBeCloseTo(0.5);
+    db.close();
+  });
+
+  it('computes ratio = 1 when all active cards are retained', async () => {
+    const db = await openMigratedDb();
+    await insertFile(db, { path: '01-JS/a.md', folder: '01-JS', folderNo: 1, domain: 'JavaScript' });
+    await insertCard(db, 'c1', '01-JS/a.md');
+    await insertCardState(db, 'c1', 30);
+
+    const rings = await libraryRepo.domainRings(db);
+    expect(rings[0]!.ratio).toBe(1);
+    db.close();
+  });
+
+  it('groups rings by domain across files', async () => {
+    const db = await openMigratedDb();
+    await insertFile(db, { path: '01-JS/a.md', folder: '01-JS', folderNo: 1, domain: 'JavaScript' });
+    await insertFile(db, { path: '01-JS/b.md', folder: '01-JS', folderNo: 1, domain: 'JavaScript' });
+    await insertCard(db, 'c1', '01-JS/a.md');
+    await insertCard(db, 'c2', '01-JS/b.md');
+    await insertCardState(db, 'c1', 22);
+    await insertCardState(db, 'c2', 22);
+
+    const rings = await libraryRepo.domainRings(db);
+    expect(rings).toHaveLength(1);
+    expect(rings[0]!.active).toBe(2);
+    expect(rings[0]!.retained).toBe(2);
+    db.close();
+  });
+
+  it('returns separate rings for separate domains', async () => {
+    const db = await openMigratedDb();
+    await insertFile(db, { path: '01-JS/a.md', folder: '01-JS', folderNo: 1, domain: 'JavaScript' });
+    await insertFile(db, { path: '02-TS/a.md', folder: '02-TS', folderNo: 2, domain: 'TypeScript' });
+    await insertCard(db, 'c1', '01-JS/a.md');
+    await insertCard(db, 'c2', '02-TS/a.md');
+    await insertCardState(db, 'c1', 25);
+    await insertCardState(db, 'c2', 5);
+
+    const rings = await libraryRepo.domainRings(db);
+    expect(rings).toHaveLength(2);
+    const js = rings.find((r) => r.domain === 'JavaScript')!;
+    const ts = rings.find((r) => r.domain === 'TypeScript')!;
+    expect(js.ratio).toBe(1);
+    expect(ts.ratio).toBe(0);
+    db.close();
+  });
+
+  it('excludes inactive cards from counts', async () => {
+    const db = await openMigratedDb();
+    await insertFile(db, { path: '01-JS/a.md', folder: '01-JS', folderNo: 1, domain: 'JavaScript' });
+    await insertCard(db, 'c1', '01-JS/a.md');
+    // insert inactive card
+    await db.run(
+      `INSERT INTO cards(id, path, anchor, start_line, pattern, question, answer_md,
+         follow_ups, has_answer, is_private, active)
+       VALUES ('c-inactive', '01-JS/a.md', 'q2', 2, 'QH', 'Q?', 'A.', '[]', 1, 0, 0)`,
+    );
+    await insertCardState(db, 'c1', 25);
+    await insertCardState(db, 'c-inactive', 25);
+
+    const rings = await libraryRepo.domainRings(db);
+    expect(rings[0]!.active).toBe(1); // inactive card excluded
+    db.close();
+  });
+});
