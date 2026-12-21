@@ -20,6 +20,8 @@ import { runSync } from '../../src/sync/syncRunner';
 import { displayTitle } from '../../src/content/displayTitle';
 import { pickContinueReading } from '../../src/content/continueReading';
 import { computeStreak, toISTDate } from '../../src/review/streak';
+import { scheduleReminder, cancelReminder } from '../../src/notifications/reminder';
+import { useSettings } from '../../src/settings/settingsStore';
 import { radius, space } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
 import { AppText, Button, Heatmap, IconButton } from '../../src/ui';
@@ -80,6 +82,7 @@ export default function Today() {
   const router = useRouter();
   const dbState = useDbState();
   const insets = useSafeAreaInsets();
+  const settings = useSettings();
   const [data, setData] = useState<TodayData | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [showAnswer, setShowAnswer] = useState(false);
@@ -123,7 +126,22 @@ export default function Today() {
       streak, totalXP, dueCount, heatmap: heatmapData,
     });
     setShowAnswer(false);
-  }, [dbState, router]);
+
+    // Manage daily reminder: cancel when today has a study action, reschedule when not.
+    const { reminderTime } = settings;
+    if (reminderTime) {
+      const todayKey = toISTDate(now);
+      const todayActivity = heatmapData[todayKey];
+      if (todayActivity && todayActivity.actions > 0) {
+        void cancelReminder();
+      } else {
+        const [hStr, mStr] = reminderTime.split(':');
+        const hour = parseInt(hStr ?? '20', 10);
+        const minute = parseInt(mStr ?? '30', 10);
+        void scheduleReminder(hour, minute, dueCount);
+      }
+    }
+  }, [dbState, router, settings]);
 
   useFocusEffect(useCallback(() => { void load(); }, [load]));
 

@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { requestWidgetUpdate } from 'react-native-android-widget';
 import { QotdWidgetDark, QotdWidgetLight } from '../../src/widget/QotdWidget';
 import { widgetRepo } from '../../src/db/repositories/widget';
+import { cancelReminder } from '../../src/notifications/reminder';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -204,6 +205,7 @@ export default function Review() {
 
     if (done) {
       void refreshWidget(db);
+      void cancelReminder();
     }
   }
 

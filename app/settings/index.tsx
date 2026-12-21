@@ -2,9 +2,62 @@ import { useRouter } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSettings, updateSettings } from '../../src/settings/settingsStore';
+import { cancelReminder } from '../../src/notifications/reminder';
 import { radius, space } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
 import { AppText } from '../../src/ui';
+
+const TIME_OPTIONS = [
+  '07:00', '07:30', '08:00', '08:30', '09:00',
+  '18:00', '18:30', '19:00', '19:30', '20:00', '20:30', '21:00', '21:30', '22:00',
+];
+
+/** Horizontal scrolling picker for reminder time — cycles through preset slots. */
+function ReminderTimePicker({ value, onChange }: { value: string; onChange: (t: string) => void }) {
+  const { roles } = useTheme();
+  return (
+    <View style={[pickerStyles.row, { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: roles.border }]}>
+      {TIME_OPTIONS.map((t) => (
+        <Pressable
+          key={t}
+          onPress={() => onChange(t)}
+          accessibilityRole="radio"
+          accessibilityState={{ selected: t === value }}
+          style={[
+            pickerStyles.chip,
+            {
+              backgroundColor: t === value ? roles.accent : roles.surface,
+              borderColor: t === value ? roles.accent : roles.border,
+            },
+          ]}
+        >
+          <AppText
+            variant="label"
+            style={{ color: t === value ? roles.bg : roles.text }}
+          >
+            {t}
+          </AppText>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+const pickerStyles = StyleSheet.create({
+  row: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space[1],
+    paddingHorizontal: space[3],
+    paddingVertical: space[2],
+  },
+  chip: {
+    paddingHorizontal: space[2],
+    paddingVertical: 4,
+    borderRadius: radius.sm,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+});
 
 function SettingsRow({
   label,
@@ -142,6 +195,36 @@ export default function SettingsScreen() {
           onPress={() => router.push('/settings/models' as never)}
           right={<AppText tone="muted">›</AppText>}
         />
+      </GroupCard>
+
+      {/* Notifications */}
+      <GroupLabel label="Notifications" />
+      <GroupCard>
+        <SettingsRow
+          label="Daily reminder"
+          last
+          right={
+            <Switch
+              value={settings.reminderTime !== null}
+              onValueChange={(v) => {
+                if (v) {
+                  updateSettings({ reminderTime: '20:30' });
+                } else {
+                  updateSettings({ reminderTime: null });
+                  void cancelReminder();
+                }
+              }}
+              trackColor={{ true: roles.accent, false: roles.border }}
+              thumbColor={roles.surfaceRaised}
+            />
+          }
+        />
+        {settings.reminderTime !== null && (
+          <ReminderTimePicker
+            value={settings.reminderTime}
+            onChange={(t) => updateSettings({ reminderTime: t })}
+          />
+        )}
       </GroupCard>
 
       {/* About */}

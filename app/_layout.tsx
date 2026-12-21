@@ -1,4 +1,5 @@
 import '../src/widget/widgetTaskHandler';
+import * as Notifications from 'expo-notifications';
 import { useFonts } from 'expo-font';
 import { Stack, useRootNavigationState, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -15,6 +16,15 @@ SplashScreen.setOptions({ fade: true });
 void SplashScreen.preventAutoHideAsync();
 // Disable ExecuTorch telemetry at startup (SPEC §2.4 / hard rule 4)
 disableExecuTorchTelemetry();
+// Show notifications when the app is in foreground (required by expo-notifications)
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: false,
+    shouldSetBadge: false,
+  }),
+});
 
 /**
  * Checks whether a first sync has ever completed and imperatively navigates
