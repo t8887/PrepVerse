@@ -7,6 +7,7 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDbState } from '../../src/db/DbProvider';
 import type { CardRow } from '../../src/db/repositories/cards';
@@ -15,9 +16,10 @@ import { progressRepo } from '../../src/db/repositories/progress';
 import { createDeviceSyncDeps } from '../../src/sync/syncRuntime';
 import { runSync } from '../../src/sync/syncRunner';
 import { displayTitle } from '../../src/content/displayTitle';
+import { pickContinueReading } from '../../src/content/continueReading';
 import { radius, space } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
-import { AppText } from '../../src/ui';
+import { AppText, IconButton } from '../../src/ui';
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
@@ -90,18 +92,19 @@ export default function Today() {
     }
 
     const [recent, card, syncedAt] = await Promise.all([
-      progressRepo.recent(db, 1),
+      progressRepo.recent(db, 20),
       getDailyCard(db),
       metaRepo.get(db, 'synced_at'),
     ]);
 
     let lastNote: TodayData['lastNote'] = null;
-    if (recent[0]) {
-      const fileRow = await db.get<{ title: string }>('SELECT title FROM files WHERE path = ?', [recent[0].path]);
+    const entry = pickContinueReading(recent.map(r => ({ path: r.path, read_pct: r.read_pct })));
+    if (entry) {
+      const fileRow = await db.get<{ title: string }>('SELECT title FROM files WHERE path = ?', [entry.path]);
       lastNote = {
-        path: recent[0].path,
-        readPct: recent[0].read_pct,
-        title: displayTitle(recent[0].path, fileRow?.title),
+        path: entry.path,
+        readPct: entry.read_pct,
+        title: displayTitle(entry.path, fileRow?.title),
       };
     }
 
@@ -145,14 +148,12 @@ export default function Today() {
     >
       <View style={styles.headerRow}>
         <AppText variant="title">Today</AppText>
-        <Pressable
+        <IconButton
           onPress={() => router.push('/settings' as never)}
-          hitSlop={8}
-          accessibilityRole="button"
           accessibilityLabel="Settings"
         >
-          <AppText tone="accent">⚙</AppText>
-        </Pressable>
+          <Ionicons name="settings-outline" size={24} color={roles.accent} />
+        </IconButton>
       </View>
 
       {/* Continue reading */}

@@ -10,6 +10,7 @@ import { fontAssets } from '../src/theme/fonts';
 import { ThemeProvider } from '../src/theme/ThemeProvider';
 import { useTheme } from '../src/theme/useTheme';
 
+SplashScreen.setOptions({ fade: true });
 void SplashScreen.preventAutoHideAsync();
 // Disable ExecuTorch telemetry at startup (SPEC §2.4 / hard rule 4)
 disableExecuTorchTelemetry();

@@ -49,7 +49,7 @@ describe('CATALOG entries', () => {
 
   test('sizeMB values match spec', () => {
     const sizes: Record<string, number> = {
-      'minilm-l6': 91,
+      'minilm-l6': 22,
       'qwen3-1.7b': 900,
       'qwen3-4b': 2000,
       'lfm2.5-1.2b': 650,
@@ -89,15 +89,15 @@ describe('getBenchmark / setBenchmark', () => {
   });
 
   test('setBenchmark and getBenchmark round-trip', () => {
-    const result = { ttftMs: 150, tokPerSec: 42, timestamp: 1700000000000 };
+    const result = { loadMs: 2500, ttftMs: 150, tokPerSec: 42, timestamp: 1700000000000 };
     setBenchmark('test-model', result);
     expect(getBenchmark('test-model')).toEqual(result);
   });
 
   test('setBenchmark overwrites and round-trips again', () => {
-    const r1 = { ttftMs: 200, tokPerSec: 30, timestamp: 1700000001000 };
+    const r1 = { loadMs: 3000, ttftMs: 200, tokPerSec: 30, timestamp: 1700000001000 };
     setBenchmark('overwrite-model', r1);
-    const r2 = { ttftMs: 180, tokPerSec: 35, timestamp: 1700000002000 };
+    const r2 = { loadMs: 2800, ttftMs: 180, tokPerSec: 35, timestamp: 1700000002000 };
     setBenchmark('overwrite-model', r2);
     expect(getBenchmark('overwrite-model')).toEqual(r2);
   });

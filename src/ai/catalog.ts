@@ -34,7 +34,7 @@ export const CATALOG: CatalogEntry[] = [
     label: 'all-MiniLM-L6-v2 · search',
     kind: 'embedder',
     runtime: 'executorch',
-    sizeMB: 91,
+    sizeMB: 22,
     license: 'Apache-2.0',
     isDefault: true,
     source: { executorch: 'ALL_MINILM_L6_V2.XNNPACK_INT8' },
@@ -100,9 +100,11 @@ export const CATALOG: CatalogEntry[] = [
 
 /** Benchmark result for one model, stored in MMKV. */
 export interface BenchmarkResult {
-  /** Time to first token in milliseconds (prefill phase duration). */
+  /** Wall-clock time to load the model in milliseconds. */
+  loadMs: number;
+  /** Wall-clock time from generate call to first token, in milliseconds. */
   ttftMs: number;
-  /** Decoded tokens per second. */
+  /** Decoded tokens per second (median of 3 real runs). */
   tokPerSec: number;
   /** Unix timestamp when the benchmark ran. */
   timestamp: number;

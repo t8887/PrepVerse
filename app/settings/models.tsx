@@ -11,14 +11,11 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import {
-  models,
-  download,
-  getResourceCachePath,
   createLLMChatSession,
   defaultWorkletRuntime,
-  type LLMModel,
+  type LLMChatSession,
 } from 'react-native-executorch';
-import { File as FSFile, Paths as FSPaths } from 'expo-file-system';
+import { Paths as FSPaths } from 'expo-file-system';
 import * as Network from 'expo-network';
 import { useDbState } from '../../src/db/DbProvider';
 import { chunksRepo } from '../../src/db/repositories';
@@ -27,13 +24,19 @@ import { disposeGenerator } from '../../src/ai/ExecuTorchGenerator';
 import { EmbeddingJob } from '../../src/ai/embeddingJob';
 import {
   CATALOG,
-  type BenchmarkResult,
   type CatalogEntry,
-  BENCH_NOTE,
-  BENCH_QUESTION,
   getBenchmark,
   setBenchmark,
 } from '../../src/ai/catalog';
+import type { BenchmarkResult } from '../../src/ai/catalog';
+import {
+  isReady,
+  ensureDownloaded,
+  remove as removeModel,
+  getExecuTorchConfig,
+  getLocalLLMConfig,
+} from '../../src/ai/modelFiles';
+import { runBenchmark, type BenchSession } from '../../src/ai/benchmark';
 import { useSettings, updateSettings } from '../../src/settings/settingsStore';
 import { radius, space } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
@@ -61,32 +64,23 @@ type EmbedJobState =
   | { kind: 'error'; message: string };
 
 // ---------------------------------------------------------------------------
-// Model config helpers (maps catalog ID → react-native-executorch config)
+// BenchSession adapter
 // ---------------------------------------------------------------------------
 
-/** Returns the ExecuTorch model config object for a catalog entry, or null. */
-function getExecuTorchConfig(id: string): { modelPath: unknown; tokenizerPath: string } | null {
-  switch (id) {
-    case 'minilm-l6':
-      return models.textEmbeddings.ALL_MINILM_L6_V2.XNNPACK_INT8;
-    case 'qwen3-1.7b':
-      return models.llm.QWEN3_1_7B.DEFAULT;
-    case 'qwen3-4b':
-      return models.llm.QWEN3_4B.DEFAULT;
-    case 'lfm2.5-1.2b':
-      return models.llm.LFM2_5_1_2B.DEFAULT;
-    case 'llama3.2-3b':
-      return models.llm.LLAMA3_2_3B.DEFAULT;
-    default:
-      return null;
-  }
-}
-
-/** Returns the remote URL of the primary .pte file, or null. */
-function getPteUrl(id: string): string | null {
-  const cfg = getExecuTorchConfig(id);
-  if (!cfg) return null;
-  return typeof cfg.modelPath === 'string' ? cfg.modelPath : null;
+/** Adapts a native LLMChatSession to the pure BenchSession interface. */
+function toBenchSession(session: LLMChatSession): BenchSession {
+  return {
+    reset: () => session.reset(),
+    dispose: () => session.dispose(),
+    sendMessage: async (text, onToken, config) => {
+      const r = await session.sendMessage(text, onToken, {
+        maxNewTokens: config.maxNewTokens,
+        temperature: config.temperature,
+        enableThinking: config.enableThinking,
+      });
+      return { stats: r.stats.map(s => ({ numTokens: s.numTokens })) };
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -132,25 +126,18 @@ export default function ModelsScreen() {
 
   useEffect(() => {
     let cancelled = false;
-    async function checkAll() {
+    function checkAll() {
       for (const entry of CATALOG) {
         if (cancelled) break;
         if (entry.runtime !== 'executorch') {
           patchRow(entry.id, { status: 'unsupported' });
           continue;
         }
-        const url = getPteUrl(entry.id);
-        if (!url) {
+        if (!getExecuTorchConfig(entry.id)) {
           patchRow(entry.id, { status: 'unsupported' });
           continue;
         }
-        try {
-          const localPath = getResourceCachePath(url);
-          const exists = new FSFile(localPath).exists;
-          patchRow(entry.id, { status: exists ? 'ready' : 'idle' });
-        } catch {
-          patchRow(entry.id, { status: 'idle' });
-        }
+        patchRow(entry.id, { status: isReady(entry) ? 'ready' : 'idle' });
       }
     }
     checkAll();
@@ -235,7 +222,7 @@ export default function ModelsScreen() {
     patchRow(entry.id, { status: 'downloading', progress: 0 });
 
     try {
-      await download(cfg, {
+      await ensureDownloaded(cfg, entry, {
         onProgress: p => patchRow(entry.id, { progress: p }),
         signal: ac.signal,
       });
@@ -265,9 +252,7 @@ export default function ModelsScreen() {
   // Delete
   // ---------------------------------------------------------------------------
 
-  const handleDelete = useCallback(async (entry: CatalogEntry) => {
-    const url = getPteUrl(entry.id);
-    if (!url) return;
+  const handleDelete = useCallback((entry: CatalogEntry) => {
     Alert.alert(
       'Delete model?',
       `Remove ${entry.label} from device storage?`,
@@ -276,11 +261,9 @@ export default function ModelsScreen() {
         {
           text: 'Delete',
           style: 'destructive',
-          onPress: async () => {
+          onPress: () => {
             try {
-              const localPath = getResourceCachePath(url);
-              const f = new FSFile(localPath);
-              if (f.exists) f.delete();
+              removeModel(entry);
               patchRow(entry.id, { status: 'idle', progress: 0 });
             } catch {
               log('models.delete-failed');
@@ -315,36 +298,21 @@ export default function ModelsScreen() {
           onPress: async () => {
             patchRow(entry.id, { status: 'benchmarking' });
             disposeGenerator();
-            const cfg = getExecuTorchConfig(entry.id) as LLMModel | null;
-            if (!cfg) {
-              patchRow(entry.id, { status: 'ready' });
-              return;
-            }
             try {
+              const localCfg = await getLocalLLMConfig(entry);
+              if (!localCfg) { patchRow(entry.id, { status: 'ready' }); return; }
+              const loadStart = Date.now();
               const session = await createLLMChatSession(
-                cfg,
+                localCfg,
                 { generationConfig: { enableThinking: false } },
                 defaultWorkletRuntime,
               );
-              const prompt =
-                `Notes:\n[1] JavaScript event loop\n${BENCH_NOTE}\n\nQuestion: ${BENCH_QUESTION} /no_think`;
-              const result = await session.sendMessage(prompt, undefined, {
-                maxNewTokens: 50,
-                enableThinking: false,
-              });
+              const loadMs = Date.now() - loadStart;
+              const result = await runBenchmark(toBenchSession(session), loadMs);
               session.dispose();
-              const stats = result.stats[0];
-              if (stats) {
-                const br: BenchmarkResult = {
-                  ttftMs: Math.round(stats.prefill.durationMs),
-                  tokPerSec: Math.round(stats.tokensPerSecond),
-                  timestamp: Date.now(),
-                };
-                setBenchmark(entry.id, br);
-                patchRow(entry.id, { status: 'ready', benchmark: br });
-              } else {
-                patchRow(entry.id, { status: 'ready' });
-              }
+              const br: BenchmarkResult = { ...result, timestamp: Date.now() };
+              setBenchmark(entry.id, br);
+              patchRow(entry.id, { status: 'ready', benchmark: br });
             } catch {
               log('models.benchmark-failed');
               patchRow(entry.id, { status: 'ready' });
@@ -479,7 +447,7 @@ export default function ModelsScreen() {
         {/* Benchmark result */}
         {state.benchmark && (
           <AppText tone="muted" variant="sm">
-            {`TTFT ${state.benchmark.ttftMs} ms · ${state.benchmark.tokPerSec} tok/s`}
+            {`Load ${state.benchmark.loadMs} ms · TTFT ${state.benchmark.ttftMs} ms · ${state.benchmark.tokPerSec} tok/s`}
           </AppText>
         )}
 
