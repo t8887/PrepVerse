@@ -3,17 +3,27 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAudioStream, requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio';
 import { useSpeechToText, models } from 'react-native-executorch';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { cardsRepo } from '../../src/db/repositories/cards';
 import type { CardRow } from '../../src/db/repositories/cards';
 import { activityRepo } from '../../src/db/repositories/activity';
+import { gapsRepo } from '../../src/db/repositories/gaps';
 import { useDbState } from '../../src/db/DbProvider';
 import { isReady, pickSttModelId } from '../../src/ai/modelFiles';
+import { loadGenerator } from '../../src/ai/ExecuTorchGenerator';
+import type { Generator } from '../../src/ai/ExecuTorchGenerator';
+import type { NoteForPrompt } from '../../src/ai/retrieval';
 import { extractKeyPoints } from '../../src/practice/keypoints';
 import type { KeyPoint } from '../../src/practice/keypoints';
 import { scoreDrill } from '../../src/practice/drill';
 import type { DrillScore } from '../../src/practice/drill';
+import {
+  buildProbePrompt,
+  buildSummaryPrompt,
+  parseSummaryResult,
+} from '../../src/practice/probe';
+import type { SummaryResult } from '../../src/practice/probe';
 import { xpForDrill } from '../../src/review/xp';
 import { toISTDate } from '../../src/review/streak';
 import { fontFamily, radius, space } from '../../src/theme/tokens';
@@ -24,6 +34,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 // ─── constants ───────────────────────────────────────────────────────────────
 
 const MAX_DURATION_S = 90;
+const FALLBACK_PROBE = 'Why is this concept important in a real-world interview?';
 
 // ─── Whisper model config selection ──────────────────────────────────────────
 
@@ -35,11 +46,22 @@ function pickWhisperConfig() {
 
 // ─── types ───────────────────────────────────────────────────────────────────
 
-type Phase = 'loading' | 'no-model' | 'ready' | 'recording' | 'transcribing' | 'results';
+type Phase =
+  | 'loading'
+  | 'no-model'
+  | 'ready'
+  | 'recording'
+  | 'transcribing'
+  | 'results'
+  | 'probe-loading'
+  | 'probe-ready'
+  | 'probe-answered'
+  | 'probe-summarising'
+  | 'probe-done';
 
 // ─── Drill screen ─────────────────────────────────────────────────────────────
 
-/** Explain-drill screen per SPEC §12: record → Whisper → score key points. */
+/** Explain-drill + second-why probe screen per SPEC §12. */
 export default function DrillScreen() {
   const { cardId } = useLocalSearchParams<{ cardId: string }>();
   const router = useRouter();
@@ -65,7 +87,8 @@ export default function DrillScreen() {
     }, []),
   });
 
-  // State
+  // ─── drill state ───────────────────────────────────────────────────────────
+
   const [phase, setPhase] = useState<Phase>('loading');
   const [card, setCard] = useState<CardRow | null>(null);
   const [keyPoints, setKeyPoints] = useState<KeyPoint[]>([]);
@@ -77,6 +100,18 @@ export default function DrillScreen() {
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   // Flag set by the timer when 90s is reached so the effect can stop recording
   const hitMaxRef = useRef(false);
+
+  // ─── probe state ───────────────────────────────────────────────────────────
+
+  // Which flow the current recording/transcription belongs to
+  const recordingForRef = useRef<'drill' | 'probe'>('drill');
+  const [probeQuestion, setProbeQuestion] = useState<string | null>(null);
+  const [probeAnswer, setProbeAnswer] = useState('');
+  // 0 = not yet answered; 1 = one attempt done; 2 = repeated once (no more retries)
+  const [probeAttempt, setProbeAttempt] = useState(0);
+  const [probeUseText, setProbeUseText] = useState(false);
+  const [probeTyped, setProbeTyped] = useState('');
+  const [probeSummary, setProbeSummary] = useState<SummaryResult | null>(null);
 
   // ─── load card ─────────────────────────────────────────────────────────────
 
@@ -124,7 +159,7 @@ export default function DrillScreen() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [elapsed, phase]);
 
-  // ─── actions ───────────────────────────────────────────────────────────────
+  // ─── drill actions ─────────────────────────────────────────────────────────
 
   async function startRecording() {
     const { granted } = await requestRecordingPermissionsAsync();
@@ -143,7 +178,10 @@ export default function DrillScreen() {
   }
 
   async function runTranscription() {
-    if (!transcribe) { setPhase('ready'); return; }
+    if (!transcribe) {
+      setPhase(recordingForRef.current === 'probe' ? 'probe-ready' : 'ready');
+      return;
+    }
 
     // Concatenate collected PCM buffers
     const chunks = buffersRef.current;
@@ -154,6 +192,15 @@ export default function DrillScreen() {
 
     try {
       const text = await transcribe(audio, { language: 'en' });
+
+      if (recordingForRef.current === 'probe') {
+        setProbeAnswer(text);
+        setProbeAttempt(a => a + 1);
+        setPhase('probe-answered');
+        return;
+      }
+
+      // Drill scoring
       setTranscript(text);
       const result = await scoreDrill(text, keyPoints);
       setDrillScore(result);
@@ -166,9 +213,106 @@ export default function DrillScreen() {
         setXpAwarded(true);
       }
     } catch {
-      setPhase('ready');
+      setPhase(recordingForRef.current === 'probe' ? 'probe-ready' : 'ready');
     }
   }
+
+  // ─── probe actions ─────────────────────────────────────────────────────────
+
+  async function startProbe() {
+    if (!card) return;
+
+    // Reset probe state
+    setProbeAnswer('');
+    setProbeAttempt(0);
+    setProbeUseText(false);
+    setProbeTyped('');
+    setProbeSummary(null);
+
+    // Use the card's first follow-up if available
+    let followUps: string[] = [];
+    try { followUps = JSON.parse(card.follow_ups); } catch { /* invalid JSON → empty */ }
+
+    if (followUps.length > 0) {
+      setProbeQuestion(followUps[0]);
+      setPhase('probe-ready');
+      return;
+    }
+
+    // No follow-ups: generate a why question
+    setPhase('probe-loading');
+    try {
+      const gen: Generator = await loadGenerator();
+      let generated = '';
+      await gen.generate(buildProbePrompt(card.answer_md), (t) => { generated += t; });
+      setProbeQuestion(generated.trim() || FALLBACK_PROBE);
+    } catch {
+      setProbeQuestion(FALLBACK_PROBE);
+    }
+    setPhase('probe-ready');
+  }
+
+  function submitTextAnswer() {
+    setProbeAnswer(probeTyped);
+    setProbeAttempt(a => a + 1);
+    setPhase('probe-answered');
+  }
+
+  function retryProbe() {
+    setProbeAnswer('');
+    setProbeTyped('');
+    setProbeUseText(false);
+    setPhase('probe-ready');
+  }
+
+  async function startSummary() {
+    if (!card || !probeQuestion) return;
+    setPhase('probe-summarising');
+
+    // Collect all follow-ups for the summary (or just the generated probe)
+    let allFollowUps: string[] = [];
+    try { allFollowUps = JSON.parse(card.follow_ups); } catch { /* ignore */ }
+    if (allFollowUps.length === 0) allFollowUps = [probeQuestion];
+
+    // Use the card's answer as the single note for the summary
+    const notes: NoteForPrompt[] = [{
+      index: 1,
+      label: `${card.path.replace(/\//g, ' › ')} › ${card.question.slice(0, 60)}`,
+      path: card.path,
+      anchor: card.anchor,
+      line: card.start_line,
+      text: card.answer_md,
+    }];
+
+    let summary: SummaryResult = { covered: [], gaps: allFollowUps };
+    try {
+      const gen: Generator = await loadGenerator();
+      let text = '';
+      await gen.generate(buildSummaryPrompt(allFollowUps, notes), (t) => { text += t; });
+      summary = parseSummaryResult(text, allFollowUps);
+    } catch { /* generator unavailable: treat all as gaps */ }
+
+    // Add uncovered follow-ups to the gap list
+    if (dbState.status === 'ready') {
+      for (const q of summary.gaps) {
+        await gapsRepo.add(dbState.db, q);
+      }
+    }
+
+    setProbeSummary(summary);
+    setPhase('probe-done');
+  }
+
+  // ─── derived ───────────────────────────────────────────────────────────────
+
+  const inProbeFlow =
+    phase === 'probe-loading' ||
+    phase === 'probe-ready' ||
+    (phase === 'recording' && recordingForRef.current === 'probe') ||
+    (phase === 'transcribing' && recordingForRef.current === 'probe') ||
+    phase === 'probe-answered' ||
+    phase === 'probe-summarising' ||
+    phase === 'probe-done';
 
   // ─── render ────────────────────────────────────────────────────────────────
 
@@ -196,8 +340,8 @@ export default function DrillScreen() {
         <AppText variant="lead" style={styles.headerTitle}>Explain Drill</AppText>
       </View>
 
-      {/* Question card */}
-      {card ? (
+      {/* Question card (always visible) */}
+      {card && !inProbeFlow ? (
         <View style={[styles.card, { backgroundColor: roles.surface, borderColor: roles.border }]}>
           <AppText variant="label" tone="muted">Question</AppText>
           <AppText variant="cardTitle">{card.question}</AppText>
@@ -239,7 +383,7 @@ export default function DrillScreen() {
         <Button
           label="Record Answer"
           variant="primary"
-          onPress={() => void startRecording()}
+          onPress={() => { recordingForRef.current = 'drill'; void startRecording(); }}
           style={styles.mt2}
           disabled={!sttReady}
         />
@@ -263,7 +407,8 @@ export default function DrillScreen() {
         </View>
       ) : null}
 
-      {/* Results */}
+      {/* ── Drill results ─────────────────────────────────────────────────── */}
+
       {phase === 'results' && drillScore ? (
         <>
           {/* Score banner */}
@@ -309,9 +454,161 @@ export default function DrillScreen() {
           ) : null}
 
           <Button
+            label="Second Why?"
+            variant="primary"
+            onPress={() => void startProbe()}
+            style={styles.mt2}
+          />
+          <Button
             label="Try Again"
             variant="ghost"
             onPress={() => { setDrillScore(null); setTranscript(''); setXpAwarded(false); setPhase('ready'); }}
+            style={styles.mt2}
+          />
+        </>
+      ) : null}
+
+      {/* ── Probe flow ────────────────────────────────────────────────────── */}
+
+      {/* Probe: generating question */}
+      {phase === 'probe-loading' ? (
+        <View style={[styles.card, { backgroundColor: roles.surface, borderColor: roles.border }]}>
+          <AppText tone="muted">Generating follow-up question…</AppText>
+        </View>
+      ) : null}
+
+      {/* Probe question card — visible throughout the probe flow */}
+      {inProbeFlow && probeQuestion ? (
+        <View style={[styles.card, { backgroundColor: roles.surface, borderColor: roles.border }]}>
+          <AppText variant="label" tone="muted">Follow-up</AppText>
+          <AppText variant="cardTitle">{probeQuestion}</AppText>
+        </View>
+      ) : null}
+
+      {/* Probe: answer options */}
+      {phase === 'probe-ready' ? (
+        <>
+          {!probeUseText ? (
+            <View style={styles.row}>
+              <Button
+                label="Record Answer"
+                variant="primary"
+                onPress={() => { recordingForRef.current = 'probe'; void startRecording(); }}
+                disabled={!sttReady}
+                style={styles.flex1}
+              />
+              <Button
+                label="Type Instead"
+                variant="ghost"
+                onPress={() => setProbeUseText(true)}
+                style={styles.flex1}
+              />
+            </View>
+          ) : (
+            <View style={[styles.card, { backgroundColor: roles.surface, borderColor: roles.border }]}>
+              <TextInput
+                value={probeTyped}
+                onChangeText={setProbeTyped}
+                placeholder="Type your answer…"
+                placeholderTextColor={roles.textMuted}
+                multiline
+                style={[styles.textInput, { color: roles.text }]}
+                accessibilityLabel="Type your probe answer"
+              />
+              <View style={styles.row}>
+                <Button
+                  label="Submit"
+                  variant="primary"
+                  onPress={submitTextAnswer}
+                  disabled={!probeTyped.trim()}
+                  style={styles.flex1}
+                />
+                <Button
+                  label="Record Instead"
+                  variant="ghost"
+                  onPress={() => setProbeUseText(false)}
+                  style={styles.flex1}
+                />
+              </View>
+            </View>
+          )}
+        </>
+      ) : null}
+
+      {/* Probe: answered — show answer + retry/summary options */}
+      {phase === 'probe-answered' ? (
+        <>
+          <View style={[styles.card, { backgroundColor: roles.surface, borderColor: roles.border }]}>
+            <AppText variant="label" tone="muted">Your Answer</AppText>
+            <AppText tone="soft">{probeAnswer}</AppText>
+          </View>
+
+          <View style={styles.row}>
+            {probeAttempt < 2 ? (
+              <Button
+                label="Retry"
+                variant="ghost"
+                onPress={retryProbe}
+                style={styles.flex1}
+              />
+            ) : null}
+            <Button
+              label="See Summary"
+              variant="primary"
+              onPress={() => void startSummary()}
+              style={styles.flex1}
+            />
+          </View>
+        </>
+      ) : null}
+
+      {/* Probe: summarising */}
+      {phase === 'probe-summarising' ? (
+        <View style={[styles.card, { backgroundColor: roles.surface, borderColor: roles.border }]}>
+          <AppText tone="muted">Checking your notes for follow-ups…</AppText>
+        </View>
+      ) : null}
+
+      {/* Probe: done — show covered + gap list */}
+      {phase === 'probe-done' && probeSummary ? (
+        <>
+          {probeSummary.covered.length > 0 ? (
+            <View style={[styles.card, { backgroundColor: roles.surface, borderColor: roles.border }]}>
+              <AppText variant="label" tone="muted">In Your Notes</AppText>
+              {probeSummary.covered.map((item, i) => (
+                <View key={i} style={styles.coveredItem}>
+                  <AppText variant="label" style={styles.coveredQ}>{item.question}</AppText>
+                  <AppText tone="soft" style={styles.coveredA}>{item.answer}</AppText>
+                </View>
+              ))}
+            </View>
+          ) : null}
+
+          {probeSummary.gaps.length > 0 ? (
+            <View style={[styles.card, { backgroundColor: roles.surface, borderColor: roles.border }]}>
+              <AppText variant="label" tone="muted">Gap List</AppText>
+              {probeSummary.gaps.map((q, i) => (
+                <View key={i} style={styles.pointRow}>
+                  <AppText tone="muted" style={styles.bullet}>–</AppText>
+                  <AppText tone="muted" style={styles.pointText}>{q}</AppText>
+                </View>
+              ))}
+              <AppText tone="muted" style={styles.gapHint}>
+                Added to Ask › Gaps for future study.
+              </AppText>
+            </View>
+          ) : null}
+
+          {probeSummary.covered.length === 0 && probeSummary.gaps.length === 0 ? (
+            <View style={[styles.card, { backgroundColor: roles.surface, borderColor: roles.border }]}>
+              <AppText tone="muted">No follow-up questions to summarise.</AppText>
+            </View>
+          ) : null}
+
+          <Button
+            label="Done"
+            variant="ghost"
+            onPress={() => router.back()}
             style={styles.mt2}
           />
         </>
@@ -343,6 +640,17 @@ const styles = StyleSheet.create({
   pointRow: { flexDirection: 'row', gap: space[2], alignItems: 'flex-start' },
   bullet: { width: 16, fontFamily: fontFamily.bodyMedium },
   pointText: { flex: 1 },
+  row: { flexDirection: 'row', gap: space[3] },
+  flex1: { flex: 1 },
+  coveredItem: { gap: space[1] },
+  coveredQ: { fontFamily: fontFamily.bodySemibold },
+  coveredA: { flex: 1 },
+  textInput: {
+    minHeight: 80,
+    fontFamily: fontFamily.body,
+    textAlignVertical: 'top',
+  },
+  gapHint: { fontSize: 12 },
   mt2: { marginTop: space[2] },
   mt3: { marginTop: space[3] },
 });
