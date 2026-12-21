@@ -28,3 +28,5 @@ export { activityRepo } from './activity';
 export type { ActivityDay } from './activity';
 export { packRepo } from './pack';
 export type { PackCard, LinkedNote, PackData } from './pack';
+export { widgetRepo } from './widget';
+export type { DuePublicCard } from './widget';

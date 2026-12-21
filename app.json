@@ -63,6 +63,23 @@
             "backgroundColor": "#0f0e0c"
           }
         }
+      ],
+      [
+        "react-native-android-widget",
+        {
+          "widgets": [
+            {
+              "name": "QotdWidget",
+              "label": "Question of the Day",
+              "description": "Your next due study card from PrepVerse",
+              "minWidth": "250dp",
+              "minHeight": "110dp",
+              "updatePeriodMillis": 86400000,
+              "resizeMode": "horizontal|vertical",
+              "widgetCategory": "home_screen"
+            }
+          ]
+        }
       ]
     ],
     "experiments": {

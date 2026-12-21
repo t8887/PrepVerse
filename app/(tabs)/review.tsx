@@ -1,4 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { requestWidgetUpdate } from 'react-native-android-widget';
+import { QotdWidgetDark, QotdWidgetLight } from '../../src/widget/QotdWidget';
+import { widgetRepo } from '../../src/db/repositories/widget';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -158,6 +161,15 @@ export default function Review() {
 
   // ─── actions ──────────────────────────────────────────────────────────────
 
+  async function refreshWidget(db: NonNullable<Extract<typeof dbState, { status: 'ready' }>['db']>) {
+    const card = await widgetRepo.nextDuePublicCard(db);
+    const question = card?.question ?? null;
+    await requestWidgetUpdate({
+      widgetName: 'QotdWidget',
+      renderWidget: () => ({ light: <QotdWidgetLight question={question} />, dark: <QotdWidgetDark question={question} /> }),
+    });
+  }
+
   async function handleRate(grade: Grade) {
     if (dbState.status !== 'ready') return;
     const db = dbState.db;
@@ -189,6 +201,10 @@ export default function Review() {
       undoEntry,
       fullAnswerHtml: null,
     }));
+
+    if (done) {
+      void refreshWidget(db);
+    }
   }
 
   async function handleUndo() {
