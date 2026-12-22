@@ -1,7 +1,8 @@
 import { AppState, type AppStateStatus } from 'react-native';
 import { createLLMChatSession, defaultWorkletRuntime } from 'react-native-executorch';
 import type { GenerateRequest, GenerateResult, Generator } from './ExecuTorchGenerator';
-import { isReady, getExecuTorchConfig, pickGeneratorId } from './modelFiles';
+import { getExecuTorchConfig } from './modelFiles';
+import { useModelStore } from './modelStore';
 import { CATALOG } from './catalog';
 import { useSettings } from '../settings/settingsStore';
 
@@ -38,7 +39,7 @@ AppState.addEventListener('change', (state: AppStateStatus) => {
 
 async function ensureSession(): Promise<{ session: LLMSession; modelId: string }> {
   const defaultId = useSettings.getState().defaultGenerator;
-  const chosenId = pickGeneratorId(isReady, defaultId);
+  const chosenId = useModelStore.getState().pickGeneratorId(defaultId);
   if (!chosenId) throw new Error('No generator downloaded. Download a model in Settings › Models.');
 
   // Reload if the model changed.

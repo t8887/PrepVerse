@@ -1,5 +1,9 @@
 ﻿# State
 
+## FIX-03 Log
+
+- 2026-12-22 · FIX-03-T01 · Model store + file-existence fix done (src/ai/modelStore.ts: Zustand store persisted in MMKV prepverse.model-store; fileExistsAt() uses file:// prefix on raw Android paths; initialize() rescues models already on disk and validates stale ready records; pickGeneratorId/pickSttModelId/pickTtsModelId selectors; collectUrls exported from modelFiles; isReady()/remove() fixed with file:// prefix; ExecuTorchGenerator.native.ts + KokoroTts.native.ts + drill/[cardId].tsx use store; models.tsx reads status from store via effectiveStatus(); _layout.tsx calls initialize() on startup; .expo/types/router.d.ts updated with /inbox route; inbox/index.tsx FileSystem legacy API replaced with new File.write(); 17 new tests); typecheck 0 errors, lint 0 errors, 972 tests pass, check:tokens ok · ON-DEVICE ACCEPTANCE: download a model in Settings › Models, navigate away and back — verify status shows Ready; open Ask, Quiz, Listen, Drill — verify they load the model without "not downloaded" error
+
 Phase: P0 (device spikes P0-T04/T05 wait for the Android dev build) Â· P1 started early Â· Next task: P1-T10 (Search screen) or P1-T11 (Onboarding/Today/Settings); P1-T10/T11/T12 are UI and need the dev build
 
 ## Log (newest first, one line per session)

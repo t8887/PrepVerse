@@ -1,7 +1,7 @@
 import { AppState, type AppStateStatus } from 'react-native';
 import { createKokoroTextToSpeech, download, models } from 'react-native-executorch';
 import type { KokoroTextToSpeech } from 'react-native-executorch';
-import { isReady } from './modelFiles';
+import { useModelStore } from './modelStore';
 import { CATALOG } from './catalog';
 export type { TtsHandle } from './KokoroTts';
 
@@ -12,7 +12,7 @@ let instance: KokoroTextToSpeech<EnVoice> | null = null;
 async function ensureInstance(): Promise<KokoroTextToSpeech<EnVoice>> {
   if (instance) return instance;
   const entry = CATALOG.find(e => e.id === 'kokoro-en-us');
-  if (!entry || !isReady(entry)) {
+  if (!entry || !useModelStore.getState().isReady(entry.id)) {
     throw new Error('Kokoro TTS not downloaded. Download it in Settings › Models.');
   }
   const rawConfig = models.textToSpeech.KOKORO.EN_US.XNNPACK_FP32;

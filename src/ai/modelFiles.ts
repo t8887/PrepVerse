@@ -39,7 +39,7 @@ export function requireLocalPath(path: string): string {
 // ---------------------------------------------------------------------------
 
 /** Collects all http(s):// string leaves from an arbitrarily-nested config object. */
-function collectUrls(src: unknown): string[] {
+export function collectUrls(src: unknown): string[] {
   if (typeof src === 'string') {
     return src.startsWith('http://') || src.startsWith('https://') ? [src] : [];
   }
@@ -131,7 +131,8 @@ export function isReady(entry: CatalogEntry): boolean {
   return record.urls.every(url => {
     try {
       const localPath = getResourceCachePath(url);
-      return new FSFile(localPath).exists;
+      const fileUri = localPath.startsWith('/') ? `file://${localPath}` : localPath;
+      return new FSFile(fileUri).exists;
     } catch { return false; }
   });
 }
@@ -176,7 +177,8 @@ export function remove(entry: CatalogEntry): void {
       for (const url of record.urls) {
         try {
           const localPath = getResourceCachePath(url);
-          const f = new FSFile(localPath);
+          const fileUri = localPath.startsWith('/') ? `file://${localPath}` : localPath;
+          const f = new FSFile(fileUri);
           if (f.exists) f.delete();
         } catch { /* ignore per-file errors */ }
       }

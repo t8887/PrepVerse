@@ -6,6 +6,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef } from 'react';
 import { disableExecuTorchTelemetry } from '../src/platform/execuTorchTelemetry';
+import { useModelStore } from '../src/ai/modelStore';
 import { useDbState, DbProvider } from '../src/db/DbProvider';
 import { metaRepo } from '../src/db/repositories/meta';
 import { fontAssets } from '../src/theme/fonts';
@@ -16,6 +17,8 @@ SplashScreen.setOptions({ fade: true });
 void SplashScreen.preventAutoHideAsync();
 // Disable ExecuTorch telemetry at startup (SPEC §2.4 / hard rule 4)
 disableExecuTorchTelemetry();
+// Rescue models already on disk and validate stale ready records (FIX-03 T01 / B01-B05)
+void useModelStore.getState().initialize();
 // Show notifications when the app is in foreground (required by expo-notifications)
 Notifications.setNotificationHandler({
   handleNotification: async () => ({

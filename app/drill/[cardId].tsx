@@ -10,7 +10,7 @@ import type { CardRow } from '../../src/db/repositories/cards';
 import { activityRepo } from '../../src/db/repositories/activity';
 import { gapsRepo } from '../../src/db/repositories/gaps';
 import { useDbState } from '../../src/db/DbProvider';
-import { isReady, pickSttModelId } from '../../src/ai/modelFiles';
+import { useModelStore } from '../../src/ai/modelStore';
 import { loadGenerator } from '../../src/ai/ExecuTorchGenerator';
 import type { Generator } from '../../src/ai/ExecuTorchGenerator';
 import type { NoteForPrompt } from '../../src/ai/retrieval';
@@ -39,7 +39,7 @@ const FALLBACK_PROBE = 'Why is this concept important in a real-world interview?
 // ─── Whisper model config selection ──────────────────────────────────────────
 
 function pickWhisperConfig() {
-  const id = pickSttModelId((entry) => isReady(entry));
+  const id = useModelStore.getState().pickSttModelId();
   if (id === 'whisper-small-en') return models.speechToText.WHISPER.EN.SMALL.XNNPACK_INT8;
   return models.speechToText.WHISPER.EN.BASE.XNNPACK_INT8;
 }
@@ -71,7 +71,7 @@ export default function DrillScreen() {
 
   // Determine Whisper model config once
   const whisperConfig = useMemo(() => pickWhisperConfig(), []);
-  const hasModel = useMemo(() => pickSttModelId((e) => isReady(e)) !== null, []);
+  const hasModel = useModelStore(s => s.pickSttModelId() !== null);
 
   // Speech-to-text hook
   const { isReady: sttReady, transcribe, downloadProgress } = useSpeechToText(whisperConfig);

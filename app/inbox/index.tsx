@@ -65,10 +65,10 @@ export default function InboxScreen() {
       return;
     }
     // Write to a temp file then share via the system share sheet
-    const { FileSystem } = await import('expo-file-system');
-    const path = FileSystem.cacheDirectory + 'prepverse_inbox.md';
-    await FileSystem.writeAsStringAsync(path, md, { encoding: FileSystem.EncodingType.UTF8 });
-    await Sharing.shareAsync(path, { mimeType: 'text/markdown', dialogTitle: 'Share inbox' });
+    const { File, Paths } = await import('expo-file-system');
+    const tmpFile = new File(Paths.cache, 'prepverse_inbox.md');
+    await tmpFile.write(md);
+    await Sharing.shareAsync(tmpFile.uri, { mimeType: 'text/markdown', dialogTitle: 'Share inbox' });
   }
 
   return (

@@ -25,17 +25,17 @@ import { EmbeddingJob } from '../../src/ai/embeddingJob';
 import {
   CATALOG,
   type CatalogEntry,
+  type BenchmarkResult,
   getBenchmark,
   setBenchmark,
 } from '../../src/ai/catalog';
-import type { BenchmarkResult } from '../../src/ai/catalog';
 import {
-  isReady,
   ensureDownloaded,
   remove as removeModel,
   getExecuTorchConfig,
   getLocalLLMConfig,
 } from '../../src/ai/modelFiles';
+import { useModelStore } from '../../src/ai/modelStore';
 import { runBenchmark, type BenchSession } from '../../src/ai/benchmark';
 import { useSettings, updateSettings } from '../../src/settings/settingsStore';
 import { radius, space } from '../../src/theme/tokens';
@@ -120,29 +120,8 @@ export default function ModelsScreen() {
     setRowStates(prev => ({ ...prev, [id]: { ...prev[id], ...patch } }));
   }, []);
 
-  // ---------------------------------------------------------------------------
-  // On mount: check cache status for every ExecuTorch entry
-  // ---------------------------------------------------------------------------
-
-  useEffect(() => {
-    let cancelled = false;
-    function checkAll() {
-      for (const entry of CATALOG) {
-        if (cancelled) break;
-        if (entry.runtime !== 'executorch') {
-          patchRow(entry.id, { status: 'unsupported' });
-          continue;
-        }
-        if (!getExecuTorchConfig(entry.id)) {
-          patchRow(entry.id, { status: 'unsupported' });
-          continue;
-        }
-        patchRow(entry.id, { status: isReady(entry) ? 'ready' : 'idle' });
-      }
-    }
-    checkAll();
-    return () => { cancelled = true; };
-  }, [patchRow]);
+  // Live status from model store (replaces per-mount isReady() check — FIX-03 B01)
+  const modelRecords = useModelStore(s => s.records);
 
   // ---------------------------------------------------------------------------
   // On mount: fetch pending embed count
@@ -223,16 +202,22 @@ export default function ModelsScreen() {
 
     try {
       await ensureDownloaded(cfg, entry, {
-        onProgress: p => patchRow(entry.id, { progress: p }),
+        onProgress: p => {
+          patchRow(entry.id, { progress: p });
+          useModelStore.getState().setDownloading(entry.id, p);
+        },
         signal: ac.signal,
       });
       patchRow(entry.id, { status: 'ready', progress: 1 });
+      useModelStore.getState().setReady(entry.id);
     } catch (e) {
       if (ac.signal.aborted) {
         patchRow(entry.id, { status: 'idle', progress: 0 });
+        useModelStore.getState().setAbsent(entry.id);
       } else {
         log('models.download-failed');
         patchRow(entry.id, { status: 'idle', progress: 0 });
+        useModelStore.getState().setFailed(entry.id, e instanceof Error ? e.message : 'Unknown error');
         Alert.alert('Download failed', e instanceof Error ? e.message : 'Unknown error');
       }
     } finally {
@@ -265,6 +250,7 @@ export default function ModelsScreen() {
             try {
               removeModel(entry);
               patchRow(entry.id, { status: 'idle', progress: 0 });
+              useModelStore.getState().setAbsent(entry.id);
             } catch {
               log('models.delete-failed');
             }
@@ -399,15 +385,28 @@ export default function ModelsScreen() {
     return 'text';
   }
 
+  /** Derives the effective display status from the store and local benchmarking state. */
+  function effectiveStatus(entry: CatalogEntry): ModelStatus {
+    if (entry.runtime !== 'executorch' || !getExecuTorchConfig(entry.id)) return 'unsupported';
+    const local = rowStates[entry.id]?.status;
+    if (local === 'benchmarking' || local === 'downloading') return local;
+    const st = modelRecords[entry.id]?.status;
+    if (st === 'ready') return 'ready';
+    if (st === 'downloading') return 'downloading';
+    return 'idle';
+  }
+
   const renderEntry = ({ item: entry }: { item: CatalogEntry }) => {
-    const state = rowStates[entry.id] ?? { status: 'checking', progress: 0, benchmark: null };
+    const state = rowStates[entry.id] ?? { status: 'idle', progress: 0, benchmark: null };
+    const status = effectiveStatus(entry);
+    const derivedState: RowState = { ...state, status };
     const isDefault = defaultGenerator === entry.id;
-    const canDownload = state.status === 'idle' && entry.runtime === 'executorch';
-    const canDelete = state.status === 'ready' && entry.runtime === 'executorch';
-    const canSetDefault = state.status === 'ready' && entry.kind === 'generator' && !isDefault;
-    const canBenchmark = state.status === 'ready' && entry.kind === 'generator' && entry.runtime === 'executorch';
-    const isDownloading = state.status === 'downloading';
-    const isBusy = state.status === 'benchmarking' || isDownloading || state.status === 'checking';
+    const canDownload = status === 'idle' && entry.runtime === 'executorch';
+    const canDelete = status === 'ready' && entry.runtime === 'executorch';
+    const canSetDefault = status === 'ready' && entry.kind === 'generator' && !isDefault;
+    const canBenchmark = status === 'ready' && entry.kind === 'generator' && entry.runtime === 'executorch';
+    const isDownloading = status === 'downloading';
+    const isBusy = status === 'benchmarking' || isDownloading;
 
     return (
       <View style={[styles.card, { backgroundColor: roles.surface, borderColor: roles.border }]}>
@@ -429,7 +428,7 @@ export default function ModelsScreen() {
               <AppText tone="muted" variant="sm">{entry.note}</AppText>
             )}
           </View>
-          <AppText tone={statusTone(state)} variant="sm">{statusLabel(state)}</AppText>
+          <AppText tone={statusTone(derivedState)} variant="sm">{statusLabel(derivedState)}</AppText>
         </View>
 
         {/* Progress bar */}

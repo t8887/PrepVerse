@@ -66,6 +66,12 @@ function mockGetResourceCachePath(url: string): string {
   return `/cache/${url.replace(/[^a-zA-Z0-9]/g, '_')}`;
 }
 
+/** file:// URI as modelFiles constructs it after the B01 fix. */
+function mockFileUri(url: string): string {
+  const p = mockGetResourceCachePath(url);
+  return `file://${p}`;
+}
+
 
 // ---------------------------------------------------------------------------
 // Wire up mock implementations (safe here — all consts are initialised).
@@ -128,7 +134,6 @@ const TEST_URLS = [
   'https://hf.co/model.pte',
   'https://hf.co/tokenizer.bin',
 ];
-const TEST_LOCAL = TEST_URLS.map(mockGetResourceCachePath);
 const testConfig = { modelPath: TEST_URLS[0], tokenizerPath: TEST_URLS[1] };
 const testEntry = makeEntry('test-model');
 
@@ -154,20 +159,20 @@ describe('isReady', () => {
 
   it('returns true when record + all files exist', async () => {
     await ensureDownloaded(testConfig, testEntry);
-    for (const url of TEST_URLS) mockExists[mockGetResourceCachePath(url)] = true;
+    for (const url of TEST_URLS) mockExists[mockFileUri(url)] = true;
     expect(isReady(testEntry)).toBe(true);
   });
 
   it('returns false when a file is missing', async () => {
     await ensureDownloaded(testConfig, testEntry);
     // Only mark first file as existing; second stays absent
-    mockExists[TEST_LOCAL[0]!] = true;
+    mockExists[mockFileUri(TEST_URLS[0]!)] = true;
     expect(isReady(testEntry)).toBe(false);
   });
 
   it('returns false after remove()', async () => {
     await ensureDownloaded(testConfig, testEntry);
-    for (const url of TEST_URLS) mockExists[mockGetResourceCachePath(url)] = true;
+    for (const url of TEST_URLS) mockExists[mockFileUri(url)] = true;
     expect(isReady(testEntry)).toBe(true);
     remove(testEntry);
     expect(isReady(testEntry)).toBe(false);
