@@ -14,7 +14,7 @@ Source: 3-minute screen recording on POCO F7, 2026-12-22.
 | T05 | Quiz/Drill end-to-end | ✅ done | — |
 | T06 | Ask encoding artifacts | ✅ done | — |
 | T07 | Settings & Library display fixes | ✅ done | — |
-| T08 | — | — | — |
+| T08 | Review today date IST fix | ✅ done | — |
 | T09 | — | — | — |
 | T10 | — | — | — |
 | T11 | — | — | — |
@@ -115,8 +115,19 @@ POSIX paths. Fix: prefix raw paths with `file://` before constructing `FSFile`.
 
 **Fix (B20):** Always fetch all folders (`libraryRepo.folders(db, true)`), filter client-side for display (`allFolders.filter(f => showPrivate || f.is_private !== 1)`), and derive `privateCount` from `allFolders`. The `load` callback no longer depends on `showPrivate` — `useFocusEffect` triggers once on focus and the client-side filter reacts instantly to toggle changes.
 
+## Bugs addressed by T08
+
+| Bug | Description |
+|-----|-------------|
+| B21 | Review: `today = now.toISOString().slice(0, 10)` (UTC) passed to `buildQueue` and `countToday`, but both expect an IST date. New-card-per-day limit and queue priority tier did not reset at midnight IST — they reset at 5:30 AM IST (UTC midnight) |
+
+**Root cause (B21):** `buildQueue`'s `QueueOptions.today` is documented as "Local date in Asia/Kolkata". Passing UTC instead meant that from midnight IST to 5:30 AM IST, `today` was still the previous IST day. Cards scheduled for the new IST day were not prioritised in the queue (wrong tier), and the new-card limit used the previous day's review count (not reset yet).
+
+**Fix (B21):** `const today = toISTDate(now);` — `toISTDate` was already imported from `src/review/streak`.
+
 ## Log
 
+- 2026-12-22 · T08 done
 - 2026-12-22 · T07 done
 - 2026-12-22 · T06 done
 - 2026-12-22 · T05 done

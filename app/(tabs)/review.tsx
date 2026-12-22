@@ -180,7 +180,7 @@ export default function Review() {
     const db = dbState.db;
     nowRef.current = new Date();
     const now = nowRef.current;
-    const today = now.toISOString().slice(0, 10);
+    const today = toISTDate(now);
 
     const [queueRows, counts, weak] = await Promise.all([
       reviewRepo.forQueue(db),
