@@ -23,7 +23,7 @@ Phone not connected - tasks marked `code done · phone pending` until verified o
 | T13 | Gamification | code done · phone pending | - |
 | T14 | Regression pass | code done · phone pending | - |
 | T15 | Audit unshown screens | code done · phone pending | - |
-| T16 | Architecture guide | todo | - |
+| T16 | Architecture guide | code done · phone pending | - |
 
 ## Bug list
 

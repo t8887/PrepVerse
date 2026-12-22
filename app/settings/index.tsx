@@ -179,6 +179,11 @@ export default function SettingsScreen() {
       {/* About */}
       <GroupLabel label="About" />
       <GroupCard>
+        <SettingsRow
+          label="How PrepVerse works"
+          right={<AppText tone="muted">›</AppText>}
+          onPress={() => router.push('/settings/about' as never)}
+        />
         <SettingsRow label="PrepVerse" right={<AppText tone="muted">v0.1.0</AppText>} last />
       </GroupCard>
       </ScrollView>
