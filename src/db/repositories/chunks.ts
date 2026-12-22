@@ -169,4 +169,25 @@ export const chunksRepo = {
       }
     });
   },
+
+  /**
+   * Returns the concatenated text of all chunks belonging to the section
+   * identified by its anchor within a file. Falls back to the file's first
+   * 10 chunks when the section is not found.
+   */
+  async textForSection(db: Db, path: string, anchor: string): Promise<string> {
+    const rows = await db.all<{ text: string }>(
+      `SELECT c.text FROM chunks c
+       WHERE c.section_id = (SELECT id FROM sections WHERE path = ? AND anchor = ?)
+       ORDER BY c.start_line`,
+      [path, anchor],
+    );
+    if (rows.length > 0) return rows.map((r) => r.text).join('\n\n');
+    // Fallback: first 10 chunks of the file
+    const fallback = await db.all<{ text: string }>(
+      `SELECT text FROM chunks WHERE path = ? ORDER BY start_line LIMIT 10`,
+      [path],
+    );
+    return fallback.map((r) => r.text).join('\n\n');
+  },
 };

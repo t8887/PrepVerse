@@ -388,27 +388,45 @@ export default function NoteScreen() {
           data={items}
           keyExtractor={(it, i) => `${it.anchor}-${i}`}
           renderItem={({ item }) => (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Go to ${item.text}`}
-              onPress={() => {
-                setContentsOpen(false);
-                web.current?.send({ type: 'scrollToAnchor', anchor: item.anchor });
-              }}
-              style={({ pressed }) => [
-                styles.row,
-                { paddingLeft: space[2] + item.indent * space[4] },
-                pressed && { backgroundColor: roles.accentTint },
-              ]}
-            >
-              <AppText
-                variant={item.indent === 0 ? 'body' : 'sm'}
-                tone={item.indent <= 1 ? 'text' : 'soft'}
-                numberOfLines={2}
+            <View style={styles.contentsRow}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Go to ${item.text}`}
+                onPress={() => {
+                  setContentsOpen(false);
+                  web.current?.send({ type: 'scrollToAnchor', anchor: item.anchor });
+                }}
+                style={({ pressed }) => [
+                  styles.row,
+                  styles.contentsLabel,
+                  { paddingLeft: space[2] + item.indent * space[4] },
+                  pressed && { backgroundColor: roles.accentTint },
+                ]}
               >
-                {item.text}
-              </AppText>
-            </Pressable>
+                <AppText
+                  variant={item.indent === 0 ? 'body' : 'sm'}
+                  tone={item.indent <= 1 ? 'text' : 'soft'}
+                  numberOfLines={2}
+                >
+                  {item.text}
+                </AppText>
+              </Pressable>
+              <Button
+                label="Quiz"
+                variant="ghost"
+                onPress={() => {
+                  setContentsOpen(false);
+                  router.push({
+                    pathname: '/quiz/[...path]',
+                    params: {
+                      path: path.split('/'),
+                      anchor: item.anchor,
+                      heading: item.text,
+                    },
+                  } as unknown as Parameters<typeof router.push>[0]);
+                }}
+              />
+            </View>
           )}
         />
       </Sheet>
@@ -501,4 +519,6 @@ const styles = StyleSheet.create({
     fontSize: fontSize.base,
   },
   findCount: { minWidth: 40, textAlign: 'center' },
+  contentsRow: { flexDirection: 'row', alignItems: 'center' },
+  contentsLabel: { flex: 1 },
 });
