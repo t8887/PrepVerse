@@ -9,6 +9,7 @@ export type AppTextVariant =
 /** Text colour roles (never `textFaint`, which fails contrast). */
 export type AppTextTone = 'text' | 'soft' | 'muted' | 'accent' | 'onAccent';
 
+/** Static variant styles; display family is overridden per-theme at render time. */
 const VARIANTS: Record<AppTextVariant, TextStyle> = {
   display: {
     fontFamily: fontFamily.display,
@@ -52,6 +53,8 @@ const VARIANTS: Record<AppTextVariant, TextStyle> = {
   },
 };
 
+/** Display variants that use the theme's displayFont (Bangers in comic-book mode). */
+const DISPLAY_VARIANTS: AppTextVariant[] = ['display', 'title', 'cardTitle'];
 const CAPPED: AppTextVariant[] = ['display', 'title', 'cardTitle'];
 
 /** Themed text with a typographic variant and a colour tone. */
@@ -69,11 +72,20 @@ export function AppText({
     accent: roles.accent,
     onAccent: roles.onAccent,
   }[tone];
+  const fontFamilyOverride = DISPLAY_VARIANTS.includes(variant)
+    ? { fontFamily: roles.displayFont }
+    : {};
   return (
     <Text
       maxFontSizeMultiplier={CAPPED.includes(variant) ? maxDisplayFontScale : undefined}
       {...rest}
-      style={[{ includeFontPadding: false }, VARIANTS[variant], { color }, style]}
+      style={[
+        { includeFontPadding: false },
+        VARIANTS[variant],
+        fontFamilyOverride,
+        { color },
+        style,
+      ]}
     />
   );
 }

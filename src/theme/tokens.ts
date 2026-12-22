@@ -46,6 +46,10 @@ export interface Roles {
   accentTint: string;
   gridDot: string;
   shadow: string;
+  /** Display/title font family; Bangers for comic-book, EB Garamond otherwise. */
+  displayFont: string;
+  /** Card border width in dp; 2 for comic-book ink borders, 1 otherwise. */
+  cardBorderWidth: 1 | 2;
 }
 
 /** Portfolio olive-dark theme (default). */
@@ -69,7 +73,9 @@ export const oliveDark: Roles = {
   accentTint: 'rgba(216,222,138,0.12)',
   gridDot: 'rgba(238,235,229,0.06)',
   shadow: 'rgba(0,0,0,0.35)',
-};
+  displayFont: 'EBGaramond-SemiBold',
+  cardBorderWidth: 1,
+} satisfies Roles;
 
 /** Comic-book skin: newsprint bg, bold ink borders, vivid red accent. */
 export const comicBook: Roles = {
@@ -92,7 +98,9 @@ export const comicBook: Roles = {
   accentTint: 'rgba(192,31,20,0.10)',
   gridDot: 'rgba(10,8,6,0.07)',
   shadow: 'rgba(10,8,6,0.40)',
-};
+  displayFont: 'Bangers-Regular',
+  cardBorderWidth: 2,
+} satisfies Roles;
 
 /** Portfolio paper (light) theme. */
 export const paper: Roles = {
@@ -115,7 +123,9 @@ export const paper: Roles = {
   accentTint: 'rgba(59,67,32,0.10)',
   gridDot: 'rgba(15,14,12,0.08)',
   shadow: 'rgba(15,14,12,0.12)',
-};
+  displayFont: 'EBGaramond-SemiBold',
+  cardBorderWidth: 1,
+} satisfies Roles;
 
 /** Spacing scale in dp. */
 export const space = {

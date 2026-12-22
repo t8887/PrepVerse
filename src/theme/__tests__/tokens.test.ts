@@ -24,11 +24,15 @@ const themes: [string, Roles][] = [
 ];
 
 describe.each(themes)('%s theme', (_name, t) => {
-  it('defines every role as a non-empty string', () => {
+  it('defines every role as a non-empty string or positive number', () => {
     for (const [key, value] of Object.entries(t)) {
-      expect(typeof value).toBe('string');
-      expect((value as string).length).toBeGreaterThan(0);
       expect(key).toBeTruthy();
+      if (typeof value === 'number') {
+        expect(value).toBeGreaterThan(0);
+      } else {
+        expect(typeof value).toBe('string');
+        expect((value as string).length).toBeGreaterThan(0);
+      }
     }
   });
 

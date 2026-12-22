@@ -1,4 +1,4 @@
-import { fontFamily, oliveDark, paper, type Roles } from './tokens';
+import { fontFamily, oliveDark, paper, comicBook, type Roles } from './tokens';
 
 /** Font files shipped to the reader (copied to `web/fonts/` on first launch). */
 export const WEB_FONT_FILES: readonly string[] = [
@@ -62,25 +62,32 @@ export function mermaidThemeVariables(r: Roles): Record<string, string> {
   };
 }
 
-function block(scheme: 'dark' | 'light', r: Roles): string {
-  const body = Object.entries(cssVariables(r))
+function block(scheme: 'dark' | 'light' | 'comic', r: Roles): string {
+  const extra: Record<string, string> = {};
+  if (scheme === 'comic') {
+    // Bangers for headings and bold ink style
+    extra['--font-display'] = `'${fontFamily.comicDisplay}', Impact, sans-serif`;
+    extra['--border-width'] = '2px';
+  }
+  const body = Object.entries({ ...cssVariables(r), ...extra })
     .map(([k, v]) => `${k}:${v}`)
     .join(';');
   return `:root[data-scheme="${scheme}"]{${body}}`;
 }
 
-/** The two theme blocks; the reader switches by setting `data-scheme` on `<html>`. */
+/** The three theme blocks; the reader switches by setting `data-scheme` on `<html>`. */
 export function themeCss(): string {
-  return `${block('dark', oliveDark)}\n${block('light', paper)}`;
+  return `${block('dark', oliveDark)}\n${block('light', paper)}\n${block('comic', comicBook)}`;
 }
 
 /** Theme data for the bridge (CSS variables) and Mermaid, per scheme. */
 export function themeJson(): Record<
-  'dark' | 'light',
+  'dark' | 'light' | 'comic',
   { css: Record<string, string>; mermaid: Record<string, string> }
 > {
   return {
     dark: { css: cssVariables(oliveDark), mermaid: mermaidThemeVariables(oliveDark) },
     light: { css: cssVariables(paper), mermaid: mermaidThemeVariables(paper) },
+    comic: { css: cssVariables(comicBook), mermaid: mermaidThemeVariables(comicBook) },
   };
 }

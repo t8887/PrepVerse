@@ -8,11 +8,19 @@ export function Card({ style, ...rest }: ViewProps) {
   return (
     <View
       {...rest}
-      style={[styles.card, { backgroundColor: roles.surface, borderColor: roles.border }, style]}
+      style={[
+        styles.card,
+        {
+          backgroundColor: roles.surface,
+          borderColor: roles.border,
+          borderWidth: roles.cardBorderWidth,
+        },
+        style,
+      ]}
     />
   );
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: radius.lg, borderWidth: 1, padding: space[4] },
+  card: { borderRadius: radius.lg, padding: space[4] },
 });

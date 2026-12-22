@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useSettings, updateSettings } from '../../src/settings/settingsStore';
-import { fontSize, radius, space } from '../../src/theme/tokens';
+import { fontSize, palette, radius, space } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
 import { AppText, ScreenHeader } from '../../src/ui';
 
@@ -68,15 +68,25 @@ export default function SettingsScreen() {
       {/* Appearance */}
       <GroupLabel label="Appearance" />
       <GroupCard>
-        {(['system', 'dark', 'light'] as const).map((t, i, arr) => (
+        {(['system', 'dark', 'light', 'comic'] as const).map((t, i, arr) => (
           <SettingsRow
             key={t}
-            label={t === 'system' ? 'Follow system' : t === 'dark' ? 'Dark' : 'Light'}
+            label={
+              t === 'system' ? 'Follow system' :
+              t === 'dark' ? 'Dark' :
+              t === 'light' ? 'Light' :
+              'Comic'
+            }
             last={i === arr.length - 1}
             right={
-              <AppText tone={settings.theme === t ? 'accent' : 'muted'}>
-                {settings.theme === t ? '✓' : ''}
-              </AppText>
+              <View style={styles.themeRight}>
+                {t === 'comic' && (
+                  <View style={styles.comicSwatch} />
+                )}
+                <AppText tone={settings.theme === t ? 'accent' : 'muted'}>
+                  {settings.theme === t ? '✓' : ''}
+                </AppText>
+              </View>
             }
             onPress={() => updateSettings({ theme: t })}
           />
@@ -185,5 +195,14 @@ const styles = StyleSheet.create({
     paddingVertical: space[3],
     minHeight: 48,
     gap: space[3],
+  },
+  themeRight: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
+  comicSwatch: {
+    width: 16,
+    height: 16,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: palette.neutral950,
+    backgroundColor: palette.comicPaper,
   },
 });

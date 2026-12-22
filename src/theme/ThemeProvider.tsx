@@ -1,11 +1,11 @@
 import { createContext, useMemo, type ReactNode } from 'react';
 import { useColorScheme } from 'react-native';
 import { useSettings, updateSettings } from '../settings/settingsStore';
-import { oliveDark, paper, type Roles } from './tokens';
+import { oliveDark, paper, comicBook, type Roles } from './tokens';
 import { resolveScheme } from './resolveScheme';
 
-/** User's theme choice; `system` follows the OS. */
-export type ThemePreference = 'system' | 'dark' | 'light';
+/** User's theme choice; `system` follows the OS, `comic` uses the comic-book skin. */
+export type ThemePreference = 'system' | 'dark' | 'light' | 'comic';
 
 /** What `useTheme` returns. */
 export interface ThemeContextValue {
@@ -22,9 +22,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const system = useColorScheme();
   const preference = useSettings((s) => s.theme);
   const value = useMemo<ThemeContextValue>(() => {
-    const scheme = resolveScheme(preference, system);
+    let roles: Roles;
+    if (preference === 'comic') {
+      roles = comicBook;
+    } else {
+      const scheme = resolveScheme(preference, system);
+      roles = scheme === 'dark' ? oliveDark : paper;
+    }
     return {
-      roles: scheme === 'dark' ? oliveDark : paper,
+      roles,
       preference,
       setPreference: (p) => updateSettings({ theme: p }),
     };

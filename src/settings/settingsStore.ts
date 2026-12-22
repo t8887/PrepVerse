@@ -14,7 +14,7 @@ const mmkvStorage = createJSONStorage(() => ({
 
 /** All user-configurable settings (§15). */
 export interface Settings {
-  theme: 'system' | 'dark' | 'light';
+  theme: 'system' | 'dark' | 'light' | 'comic';
   showPrivate: boolean;
   autoSyncWifi: boolean;
   newCardsPerDay: number;

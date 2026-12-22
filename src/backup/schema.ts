@@ -89,7 +89,7 @@ const AskMessageRow = z.object({
 });
 
 const SettingsRow = z.object({
-  theme: z.enum(['system', 'dark', 'light']),
+  theme: z.enum(['system', 'dark', 'light', 'comic']),
   showPrivate: z.boolean(),
   autoSyncWifi: z.boolean(),
   newCardsPerDay: z.number(),

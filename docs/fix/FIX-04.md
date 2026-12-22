@@ -19,7 +19,7 @@ Phone not connected - tasks marked `code done · phone pending` until verified o
 | T09 | Ask and Quiz: correct and faster (B12-B15) | code done · phone pending | - |
 | T10 | Notifications you can set and test | code done · phone pending | - |
 | T11 | Better AI use: system prompts, guardrails, speed | code done · phone pending | - |
-| T12 | Comic theme | todo | - |
+| T12 | Comic theme | code done · phone pending | - |
 | T13 | Gamification | todo | - |
 | T14 | Regression pass | todo | - |
 | T15 | Audit unshown screens | todo | - |

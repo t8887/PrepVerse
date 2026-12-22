@@ -6,6 +6,6 @@ export function resolveScheme(
   phoneScheme: 'dark' | 'light' | null | undefined,
 ): 'dark' | 'light' {
   if (preference === 'dark') return 'dark';
-  if (preference === 'light') return 'light';
+  if (preference === 'light' || preference === 'comic') return 'light';
   return phoneScheme === 'light' ? 'light' : 'dark';
 }
