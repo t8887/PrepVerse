@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Linking, Pressable, StyleSheet, TextInput, View } from 'react-native';
@@ -19,8 +20,8 @@ import { useTheme } from '../../src/theme/useTheme';
 import { log } from '../../src/utils/log';
 import {
   AppText,
-  Button,
   ErrorState,
+  IconButton,
   MonoLabel,
   Sheet,
   StatusPill,
@@ -35,6 +36,8 @@ type Load =
   | { kind: 'ready'; row: FileRow; uri: string; resumeAnchor: string | null };
 
 type Heading = { level: number; text: string; anchor: string };
+
+type SectionAction = { anchor: string; text: string } | null;
 
 const STATUSES: readonly string[] = ['todo', 'draft', 'solid', 'mastered', 'active'];
 
@@ -52,8 +55,6 @@ export default function NoteScreen() {
   const path = pathFromParams(params.path);
   const dbState = useDbState();
 
-  // Results are stored with the note they belong to, so a new note or a re-render starts
-  // from "loading" without any state being reset inside an effect.
   const [reloadKey, setReloadKey] = useState(0);
   const key = `${path}|${reloadKey}`;
   const [loaded, setLoaded] = useState<{ key: string; load: Load } | null>(null);
@@ -62,6 +63,8 @@ export default function NoteScreen() {
     list: [],
   });
   const [contentsOpen, setContentsOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [sectionAction, setSectionAction] = useState<SectionAction>(null);
 
   let load: Load;
   if (dbState.status === 'loading') load = { kind: 'loading' };
@@ -89,7 +92,6 @@ export default function NoteScreen() {
   const [related, setRelated] = useState<{ path: string; title: string }[]>([]);
   const [hasPrereqs, setHasPrereqs] = useState(false);
 
-  // The newest values, for callbacks that outlive a render.
   const latest = useRef({ params, scheme: roles.scheme, load, dbState, path, key });
   useEffect(() => {
     latest.current = { params, scheme: roles.scheme, load, dbState, path, key };
@@ -124,7 +126,6 @@ export default function NoteScreen() {
     };
   }, [dbState, path, key]);
 
-  // Load backlinks, related-by-meaning, and prereq status when the note is ready.
   useEffect(() => {
     if (dbState.status !== 'ready' || load.kind !== 'ready') return;
     const db = dbState.db;
@@ -138,7 +139,6 @@ export default function NoteScreen() {
       if (!cancelled) setBacklinks(rows);
     }).catch(() => log('reader.backlinks-failed'));
 
-    // Related by meaning: use the note's first embedded chunk as the query vector.
     chunksRepo.firstEmbeddedId(db, path).then(async (chunkId) => {
       if (!chunkId || cancelled) return;
       const blob = await chunksRepo.getEmbeddingBlob(db, chunkId);
@@ -158,7 +158,6 @@ export default function NoteScreen() {
       .catch(() => log('reader.progress-failed'));
   }, []);
 
-  // Save the last position when leaving the note.
   useEffect(() => {
     const s = saver;
     return () => {
@@ -212,7 +211,7 @@ export default function NoteScreen() {
           break;
         case 'selection': {
           if (now.dbState.status !== 'ready') break;
-          const { db, } = now.dbState;
+          const { db } = now.dbState;
           highlightsRepo
             .save(db, now.path, msg.anchor, msg.quote)
             .then(() => highlightsRepo.listForPath(db, now.path))
@@ -231,7 +230,7 @@ export default function NoteScreen() {
     if (ready.current) web.current?.send({ type: 'setTheme', scheme: roles.scheme, vars: {} });
   }, [roles.scheme]);
 
-  const openFind = useCallback(() => setFindOpen(true), []);
+  const openFind = useCallback(() => { setMenuOpen(false); setFindOpen(true); }, []);
   const closeFind = useCallback(() => {
     setFindOpen(false);
     setFindQuery('');
@@ -266,54 +265,53 @@ export default function NoteScreen() {
     }
   }, [dbState, path, key]);
 
+  const isReady = load.kind === 'ready';
+  const noteTitle = (load.kind === 'ready' || load.kind === 'missing-render')
+    ? load.row.title
+    : 'Note';
+
   const header = (
     <View
       style={[
         styles.header,
-        { paddingTop: insets.top + space[2], backgroundColor: roles.bg, borderColor: roles.border },
+        { paddingTop: insets.top, backgroundColor: roles.bg, borderColor: roles.border },
       ]}
     >
+      {/* Main header row: back · title · contents · menu */}
       <View style={styles.headerRow}>
-        <Button label="Back" variant="ghost" onPress={() => router.back()} />
-        <View style={styles.headerText}>
-          <AppText variant="cardTitle" numberOfLines={1}>
-            {load.kind === 'ready' || load.kind === 'missing-render' ? load.row.title : 'Note'}
-          </AppText>
-          <MonoLabel>{path}</MonoLabel>
-        </View>
-        {load.kind === 'ready' ? (
-          <Button label="Bookmark" variant="ghost" onPress={saveBookmark} />
-        ) : null}
-        {load.kind === 'ready' ? (
-          <Button label="Find" variant="ghost" onPress={openFind} />
-        ) : null}
-        {load.kind === 'ready' && headings.length > 0 ? (
-          <Button label="Contents" variant="ghost" onPress={() => setContentsOpen(true)} />
-        ) : null}
-        {load.kind === 'ready' ? (
-          <Button label="Links" variant="ghost" onPress={() => setLinksOpen(true)} />
-        ) : null}
-        {load.kind === 'ready' && hasPrereqs ? (
-          <Button
-            label="Mission"
-            variant="ghost"
-            onPress={() =>
-              router.push({
-                pathname: '/mission/[...path]',
-                params: { path: path.split('/') },
-              } as Parameters<typeof router.push>[0])
-            }
-          />
-        ) : null}
+        <IconButton onPress={() => router.back()} accessibilityLabel="Back">
+          <Ionicons name="arrow-back" size={24} color={roles.text} />
+        </IconButton>
+        <AppText variant="lead" numberOfLines={1} style={styles.headerTitle}>
+          {noteTitle}
+        </AppText>
+        {isReady && headings.length > 0 ? (
+          <IconButton
+            onPress={() => setContentsOpen(true)}
+            accessibilityLabel="Contents"
+          >
+            <Ionicons name="list-outline" size={24} color={roles.text} />
+          </IconButton>
+        ) : (
+          <View style={{ width: touchTarget }} />
+        )}
+        <IconButton onPress={() => setMenuOpen(true)} accessibilityLabel="More options">
+          <Ionicons name="ellipsis-horizontal" size={24} color={roles.text} />
+        </IconButton>
       </View>
-      {load.kind === 'ready' || load.kind === 'missing-render' ? (
-        <View style={styles.pills}>
+
+      {/* Path + status row (not in the fixed header rows — scrolls with content) */}
+      {(load.kind === 'ready' || load.kind === 'missing-render') ? (
+        <View style={styles.pillRow}>
+          <MonoLabel style={[styles.pathLabel, { color: roles.textMuted }]}>{path}</MonoLabel>
           {load.row.status && STATUSES.includes(load.row.status.toLowerCase()) ? (
             <StatusPill status={load.row.status.toLowerCase() as Status} />
           ) : null}
           {load.row.is_private === 1 ? <StatusPill status="private" /> : null}
         </View>
       ) : null}
+
+      {/* Find bar */}
       {findOpen ? (
         <View style={[styles.findBar, { borderColor: roles.border }]}>
           <TextInput
@@ -329,9 +327,15 @@ export default function NoteScreen() {
           <AppText variant="sm" tone="muted" style={styles.findCount}>
             {findCount > 0 ? `${findIndex + 1}/${findCount}` : findQuery.length > 0 ? '0' : ''}
           </AppText>
-          <Button label="‹" variant="ghost" onPress={findPrev} />
-          <Button label="›" variant="ghost" onPress={findNext} />
-          <Button label="✕" variant="ghost" onPress={closeFind} />
+          <IconButton onPress={findPrev} accessibilityLabel="Previous result">
+            <Ionicons name="chevron-up" size={20} color={roles.text} />
+          </IconButton>
+          <IconButton onPress={findNext} accessibilityLabel="Next result">
+            <Ionicons name="chevron-down" size={20} color={roles.text} />
+          </IconButton>
+          <IconButton onPress={closeFind} accessibilityLabel="Close find">
+            <Ionicons name="close" size={20} color={roles.text} />
+          </IconButton>
         </View>
       ) : null}
     </View>
@@ -379,10 +383,74 @@ export default function NoteScreen() {
   }
 
   const items = contentsItems(headings);
+
   return (
     <View style={[styles.root, { backgroundColor: roles.bg }]}>
       {header}
       {body}
+
+      {/* ⋯ menu sheet */}
+      <Sheet visible={menuOpen} title="Options" onClose={() => setMenuOpen(false)}>
+        <View style={styles.menuList}>
+          <MenuRow
+            icon="bookmark-outline"
+            label="Bookmark"
+            disabled={!isReady}
+            onPress={() => { saveBookmark(); setMenuOpen(false); }}
+          />
+          <MenuRow
+            icon="search-outline"
+            label="Find in note"
+            disabled={!isReady}
+            onPress={openFind}
+          />
+          <MenuRow
+            icon="git-network-outline"
+            label="Links &amp; Related"
+            disabled={!isReady}
+            onPress={() => { setMenuOpen(false); setLinksOpen(true); }}
+          />
+          {isReady && hasPrereqs ? (
+            <MenuRow
+              icon="map-outline"
+              label="Mission path"
+              onPress={() => {
+                setMenuOpen(false);
+                router.push({
+                  pathname: '/mission/[...path]',
+                  params: { path: path.split('/') },
+                } as Parameters<typeof router.push>[0]);
+              }}
+            />
+          ) : null}
+          <MenuRow
+            icon="volume-medium-outline"
+            label="Listen to this note"
+            disabled={!isReady}
+            onPress={() => {
+              setMenuOpen(false);
+              router.push({
+                pathname: '/listen/[...path]',
+                params: { path: path.split('/') },
+              } as unknown as Parameters<typeof router.push>[0]);
+            }}
+          />
+          <MenuRow
+            icon="help-circle-outline"
+            label="Quiz me"
+            disabled={!isReady}
+            onPress={() => {
+              setMenuOpen(false);
+              router.push({
+                pathname: '/quiz/[...path]',
+                params: { path: path.split('/') },
+              } as unknown as Parameters<typeof router.push>[0]);
+            }}
+          />
+        </View>
+      </Sheet>
+
+      {/* Contents sheet — one row per heading, no pills */}
       <Sheet visible={contentsOpen} title="Contents" onClose={() => setContentsOpen(false)}>
         <FlatList
           data={items}
@@ -397,7 +465,6 @@ export default function NoteScreen() {
                   web.current?.send({ type: 'scrollToAnchor', anchor: item.anchor });
                 }}
                 style={({ pressed }) => [
-                  styles.row,
                   styles.contentsLabel,
                   { paddingLeft: space[2] + item.indent * space[4] },
                   pressed && { backgroundColor: roles.accentTint },
@@ -411,41 +478,54 @@ export default function NoteScreen() {
                   {item.text}
                 </AppText>
               </Pressable>
-              <Button
-                label="Quiz"
-                variant="ghost"
-                onPress={() => {
-                  setContentsOpen(false);
-                  router.push({
-                    pathname: '/quiz/[...path]',
-                    params: {
-                      path: path.split('/'),
-                      anchor: item.anchor,
-                      heading: item.text,
-                    },
-                  } as unknown as Parameters<typeof router.push>[0]);
-                }}
-              />
-              <Button
-                label="Listen"
-                variant="ghost"
-                onPress={() => {
-                  setContentsOpen(false);
-                  router.push({
-                    pathname: '/listen/[...path]',
-                    params: {
-                      path: path.split('/'),
-                      anchor: item.anchor,
-                      heading: item.text,
-                    },
-                  } as unknown as Parameters<typeof router.push>[0]);
-                }}
-              />
+              {/* Per-section ⋯: opens Listen/Quiz for this section */}
+              <IconButton
+                onPress={() => { setContentsOpen(false); setSectionAction({ anchor: item.anchor, text: item.text }); }}
+                accessibilityLabel={`Section options for ${item.text}`}
+              >
+                <Ionicons name="ellipsis-horizontal" size={20} color={roles.textMuted} />
+              </IconButton>
             </View>
           )}
         />
       </Sheet>
-      <Sheet visible={linksOpen} title="Links & Related" onClose={() => setLinksOpen(false)}>
+
+      {/* Per-section action sheet */}
+      <Sheet
+        visible={sectionAction !== null}
+        title={sectionAction?.text ?? ''}
+        onClose={() => setSectionAction(null)}
+      >
+        {sectionAction ? (
+          <View style={styles.menuList}>
+            <MenuRow
+              icon="volume-medium-outline"
+              label="Listen from here"
+              onPress={() => {
+                setSectionAction(null);
+                router.push({
+                  pathname: '/listen/[...path]',
+                  params: { path: path.split('/'), anchor: sectionAction.anchor, heading: sectionAction.text },
+                } as unknown as Parameters<typeof router.push>[0]);
+              }}
+            />
+            <MenuRow
+              icon="help-circle-outline"
+              label="Quiz this section"
+              onPress={() => {
+                setSectionAction(null);
+                router.push({
+                  pathname: '/quiz/[...path]',
+                  params: { path: path.split('/'), anchor: sectionAction.anchor, heading: sectionAction.text },
+                } as unknown as Parameters<typeof router.push>[0]);
+              }}
+            />
+          </View>
+        ) : null}
+      </Sheet>
+
+      {/* Links & Related sheet */}
+      <Sheet visible={linksOpen} title="Links &amp; Related" onClose={() => setLinksOpen(false)}>
         <FlatList
           data={[
             ...backlinks.map((r) => ({ kind: 'back' as const, path: r.path, title: r.title })),
@@ -483,7 +563,7 @@ export default function NoteScreen() {
                     } as unknown as Parameters<typeof router.push>[0]);
                   }}
                   style={({ pressed }) => [
-                    styles.row,
+                    styles.linkRow,
                     { paddingHorizontal: space[4] },
                     pressed && { backgroundColor: roles.accentTint },
                   ]}
@@ -500,30 +580,71 @@ export default function NoteScreen() {
   );
 }
 
+// ─── menu row helper ──────────────────────────────────────────────────────────
+
+function MenuRow({
+  icon,
+  label,
+  onPress,
+  disabled,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+}) {
+  const { roles } = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => [
+        styles.menuRow,
+        { backgroundColor: pressed ? roles.accentTint : 'transparent', opacity: disabled ? 0.4 : 1 },
+      ]}
+    >
+      <Ionicons name={icon} size={22} color={roles.text} />
+      <AppText style={{ flex: 1 }}>{label}</AppText>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   root: { flex: 1 },
   header: {
-    paddingHorizontal: space[3],
-    paddingBottom: space[2],
+    paddingHorizontal: space[2],
+    paddingBottom: space[1],
     borderBottomWidth: 1,
-    gap: space[1],
   },
-  headerRow: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
-  headerText: { flex: 1 },
-  pills: { flexDirection: 'row', gap: space[2], paddingLeft: space[2] },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  headerTitle: {
+    flex: 1,
+    paddingHorizontal: space[2],
+  },
+  pillRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space[2],
+    paddingHorizontal: space[2],
+    paddingBottom: space[1],
+    flexWrap: 'wrap',
+  },
+  pathLabel: {
+    flex: 1,
+  },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  row: {
-    minHeight: touchTarget,
-    justifyContent: 'center',
-    paddingRight: space[2],
-    borderRadius: radius.sm,
-  },
   findBar: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space[1],
     borderTopWidth: 1,
     paddingTop: space[2],
+    paddingHorizontal: space[1],
   },
   findInput: {
     flex: 1,
@@ -534,6 +655,33 @@ const styles = StyleSheet.create({
     fontSize: fontSize.base,
   },
   findCount: { minWidth: 40, textAlign: 'center' },
-  contentsRow: { flexDirection: 'row', alignItems: 'center' },
-  contentsLabel: { flex: 1 },
+  contentsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: touchTarget,
+  },
+  contentsLabel: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingVertical: space[2],
+    paddingRight: space[2],
+    borderRadius: radius.sm,
+  },
+  linkRow: {
+    minHeight: touchTarget,
+    justifyContent: 'center',
+    paddingRight: space[2],
+    borderRadius: radius.sm,
+  },
+  menuList: {
+    paddingBottom: space[4],
+  },
+  menuRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: touchTarget,
+    paddingHorizontal: space[4],
+    gap: space[3],
+    borderRadius: radius.sm,
+  },
 });
