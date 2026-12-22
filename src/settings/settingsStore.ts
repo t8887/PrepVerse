@@ -22,6 +22,14 @@ export interface Settings {
   defaultGenerator: string | null;
   includeMeta: boolean;
   allowMobileDataDownloads: boolean;
+  /** Whether the daily reminder is enabled. */
+  reminderEnabled: boolean;
+  /** Hour of day for the daily reminder (0–23). */
+  reminderHour: number;
+  /** Minute for the daily reminder (0–59). */
+  reminderMinute: number;
+  /** Days of week to send the reminder: 0=Sun..6=Sat. Empty means every day. */
+  reminderDays: number[];
 }
 
 const defaults: Settings = {
@@ -33,6 +41,10 @@ const defaults: Settings = {
   defaultGenerator: null,
   includeMeta: false,
   allowMobileDataDownloads: false,
+  reminderEnabled: false,
+  reminderHour: 20,
+  reminderMinute: 30,
+  reminderDays: [],
 };
 
 /** Zustand settings store, persisted to MMKV. */

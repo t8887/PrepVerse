@@ -62,12 +62,29 @@ function OnboardingGate() {
   return null;
 }
 
+function NotificationHandler() {
+  const router = useRouter();
+  useEffect(() => {
+    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+      const action = response.notification.request.content.data?.action as string | undefined;
+      if (action === 'review') {
+        router.push('/(tabs)/review' as never);
+      } else {
+        router.push('/(tabs)/today' as never);
+      }
+    });
+    return () => sub.remove();
+  }, [router]);
+  return null;
+}
+
 function ThemedStack() {
   const { roles } = useTheme();
   return (
     <>
       <StatusBar style={roles.scheme === 'dark' ? 'light' : 'dark'} />
       <OnboardingGate />
+      <NotificationHandler />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: roles.bg } }} />
     </>
   );

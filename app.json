@@ -51,6 +51,7 @@
         }
       ],
       "expo-background-task",
+      "expo-notifications",
       "expo-asset",
       [
         "expo-splash-screen",
@@ -84,7 +85,8 @@
       ],
       "expo-sharing",
       "expo-audio",
-      "react-native-audio-api"
+      "react-native-audio-api",
+      "@react-native-community/datetimepicker"
     ],
     "experiments": {
       "typedRoutes": true

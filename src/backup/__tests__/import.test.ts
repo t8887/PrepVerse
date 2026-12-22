@@ -11,6 +11,10 @@ const SETTINGS = {
   defaultGenerator: null,
   includeMeta: false,
   allowMobileDataDownloads: false,
+  reminderEnabled: false,
+  reminderHour: 20,
+  reminderMinute: 30,
+  reminderDays: [] as number[],
 };
 
 test('export → erase → import restores the same counts', async () => {
