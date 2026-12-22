@@ -81,12 +81,15 @@ export default function InboxScreen() {
           <Ionicons name="arrow-back" size={24} color={roles.text} />
         </IconButton>
         <AppText variant="title" style={styles.heading}>Inbox</AppText>
-        <Button
-          label="Export"
-          variant="ghost"
-          onPress={() => void handleExport()}
-          disabled={items.length === 0}
-        />
+        {items.length > 0 ? (
+          <Button
+            label="Export"
+            variant="ghost"
+            onPress={() => void handleExport()}
+          />
+        ) : (
+          <View style={{ width: 48 }} />
+        )}
       </View>
 
       {items.length === 0 ? (

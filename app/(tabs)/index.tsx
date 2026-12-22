@@ -24,7 +24,7 @@ import { scheduleReminder, cancelReminder } from '../../src/notifications/remind
 import { useSettings } from '../../src/settings/settingsStore';
 import { radius, space } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
-import { AppText, Button, Heatmap, IconButton } from '../../src/ui';
+import { ActionRow, AppText, Button, Heatmap, IconButton } from '../../src/ui';
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
@@ -263,26 +263,20 @@ export default function Today() {
 
       {/* STAR Stories */}
       <SectionCard title="STAR Stories">
-        <View style={styles.reviewRow}>
-          <AppText tone="soft">Build your behavioral interview bank.</AppText>
-          <Button
-            label="Open"
-            variant="ghost"
-            onPress={() => router.push('/star' as never)}
-          />
-        </View>
+        <ActionRow
+          label="Build your behavioral interview bank."
+          action="Open"
+          onAction={() => router.push('/star' as never)}
+        />
       </SectionCard>
 
       {/* Inbox */}
       <SectionCard title="Inbox">
-        <View style={styles.reviewRow}>
-          <AppText tone="soft">Text and links shared from other apps.</AppText>
-          <Button
-            label="Open"
-            variant="ghost"
-            onPress={() => router.push('/inbox' as never)}
-          />
-        </View>
+        <ActionRow
+          label="Text and links shared from other apps."
+          action="Open"
+          onAction={() => router.push('/inbox' as never)}
+        />
       </SectionCard>
 
       {/* Last sync */}

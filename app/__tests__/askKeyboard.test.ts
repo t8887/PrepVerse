@@ -50,9 +50,11 @@ describe('FIX-03 T03: Ask screen keyboard improvements', () => {
   });
 
   describe('app.json', () => {
-    it('lists react-native-keyboard-controller as a plugin', () => {
-      const src = readSrc('app.json');
-      expect(src).toMatch(/react-native-keyboard-controller/);
+    it('does NOT list react-native-keyboard-controller as a plugin (auto-links via New Architecture)', () => {
+      const appJson = JSON.parse(readSrc('app.json')) as { expo?: { plugins?: unknown[] } };
+      const plugins = appJson.expo?.plugins ?? [];
+      const pluginStrings = plugins.map((p) => (typeof p === 'string' ? p : Array.isArray(p) ? p[0] : ''));
+      expect(pluginStrings).not.toContain('react-native-keyboard-controller');
     });
   });
 });
