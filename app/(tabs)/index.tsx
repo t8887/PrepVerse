@@ -261,6 +261,18 @@ export default function Today() {
         </SectionCard>
       ) : null}
 
+      {/* STAR Stories */}
+      <SectionCard title="STAR Stories">
+        <View style={styles.reviewRow}>
+          <AppText tone="soft">Build your behavioral interview bank.</AppText>
+          <Button
+            label="Open"
+            variant="ghost"
+            onPress={() => router.push('/star' as never)}
+          />
+        </View>
+      </SectionCard>
+
       {/* Last sync */}
       <SectionCard title="Sync">
         {data.syncedCommit ? (

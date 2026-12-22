@@ -3,6 +3,7 @@ import { BackupSchema } from './schema';
 import type { Backup } from './schema';
 import { backupCounts } from './export';
 import type { BackupCounts } from './export';
+import { storiesRepo } from '../db/repositories/stories';
 
 export type { BackupCounts };
 
@@ -30,6 +31,7 @@ export async function importBackup(db: Db, backup: Backup): Promise<BackupCounts
     await db.run('DELETE FROM gaps');
     await db.run('DELETE FROM activity');
     await db.run('DELETE FROM stories');
+    await db.run("DELETE FROM cards WHERE source = 'local'");
     await db.run('DELETE FROM ask_threads');
     await db.run('DELETE FROM ask_messages');
 
@@ -114,6 +116,9 @@ export async function importBackup(db: Db, backup: Backup): Promise<BackupCounts
     await db.run('PRAGMA foreign_keys = ON');
   }
 
+  // Re-create local cards from restored stories (cards table was not in the backup).
+  await storiesRepo.restoreCards(db);
+
   return backupCounts(backup);
 }
 
@@ -134,6 +139,7 @@ export async function eraseProgress(db: Db, confirmation: string): Promise<void>
     await db.run('DELETE FROM gaps');
     await db.run('DELETE FROM activity');
     await db.run('DELETE FROM stories');
+    await db.run("DELETE FROM cards WHERE source = 'local'");
     await db.run('DELETE FROM ask_threads');
     await db.run('DELETE FROM ask_messages');
     await db.run('COMMIT');

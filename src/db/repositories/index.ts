@@ -34,3 +34,5 @@ export { graphRepo } from './graph';
 export type { GraphNode, GraphEdge } from './graph';
 export { missionRepo } from './mission';
 export type { PrereqEdge, MissionFile } from './mission';
+export { storiesRepo } from './stories';
+export type { StoryRow, StoryFields } from './stories';
