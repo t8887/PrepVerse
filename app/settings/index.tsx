@@ -201,7 +201,7 @@ export default function SettingsScreen() {
       <GroupLabel label="Data" />
       <GroupCard>
         <SettingsRow
-          label="Backup &amp; import"
+          label="Backup & import"
           last
           onPress={() => router.push('/settings/backup' as never)}
           right={<AppText tone="muted">›</AppText>}

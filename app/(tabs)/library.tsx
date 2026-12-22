@@ -80,7 +80,7 @@ export default function Library() {
   const router = useRouter();
   const dbState = useDbState();
   const insets = useSafeAreaInsets();
-  const [folders, setFolders] = useState<FolderSummary[]>([]);
+  const [allFolders, setAllFolders] = useState<FolderSummary[]>([]);
   const [ringMap, setRingMap] = useState<Map<string, DomainRing>>(new Map());
   const [showPrivate, setShowPrivate] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -90,13 +90,13 @@ export default function Library() {
   const load = useCallback(
     async (db: NonNullable<Extract<typeof dbState, { status: 'ready' }>['db']>) => {
       const [rows, rings] = await Promise.all([
-        libraryRepo.folders(db, showPrivate),
+        libraryRepo.folders(db, true),
         libraryRepo.domainRings(db),
       ]);
-      setFolders(rows);
+      setAllFolders(rows);
       setRingMap(new Map(rings.map((r) => [r.domain, r])));
     },
-    [showPrivate],
+    [],
   );
 
   useFocusEffect(
@@ -128,7 +128,8 @@ export default function Library() {
     );
   }
 
-  const privateCount = folders.filter((f) => f.is_private === 1).length;
+  const folders = allFolders.filter((f) => showPrivate || f.is_private !== 1);
+  const privateCount = allFolders.filter((f) => f.is_private === 1).length;
 
   return (
     <View style={{ flex: 1, backgroundColor: roles.bg }}>

@@ -13,7 +13,7 @@ Source: 3-minute screen recording on POCO F7, 2026-12-22.
 | T04 | Listen audio (react-native-audio-api) | ✅ done | ee676aa |
 | T05 | Quiz/Drill end-to-end | ✅ done | — |
 | T06 | Ask encoding artifacts | ✅ done | — |
-| T07 | — | — | — |
+| T07 | Settings & Library display fixes | ✅ done | — |
 | T08 | — | — | — |
 | T09 | — | — | — |
 | T10 | — | — | — |
@@ -100,8 +100,24 @@ POSIX paths. Fix: prefix raw paths with `file://` before constructing `FSFile`.
 
 **Fix:** Replaced each garbled sequence with the correct Unicode character. `CitationChip` now splits on `' › '` so labels show just the last path segment (e.g. `"Section Name"` instead of `"folder/file › Section Name"`).
 
+## Bugs addressed by T07
+
+| Bug | Description |
+|-----|-------------|
+| B19 | Settings: "Backup &amp; import" label used HTML entity `&amp;amp;` in a JSX attribute string, which React Native does not decode — renders literally as "Backup &amp;amp; import" |
+| B20 | Library: `privateCount` derived from already-filtered list → always 0 when `showPrivate=false` → "X folders hidden" message never appears |
+
+**Root cause (B19):** JSX attribute strings are not HTML-decoded in React Native. `label="Backup &amp;amp; import"` passes the literal string `"Backup &amp; import"` to the `SettingsRow` component.
+
+**Fix (B19):** Use the plain character: `label="Backup & import"`.
+
+**Root cause (B20):** `libraryRepo.folders(db, false)` omits private folders from the SQL query (`WHERE is_private = 0`). The `privateCount` was computed by filtering that already-pruned list → always 0 → `ListEmptyComponent` and `ListFooterComponent` both showed the wrong message.
+
+**Fix (B20):** Always fetch all folders (`libraryRepo.folders(db, true)`), filter client-side for display (`allFolders.filter(f => showPrivate || f.is_private !== 1)`), and derive `privateCount` from `allFolders`. The `load` callback no longer depends on `showPrivate` — `useFocusEffect` triggers once on focus and the client-side filter reacts instantly to toggle changes.
+
 ## Log
 
+- 2026-12-22 · T07 done
 - 2026-12-22 · T06 done
 - 2026-12-22 · T05 done
 - 2026-12-22 · T04 done
