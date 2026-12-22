@@ -3,8 +3,8 @@ import {
   Alert,
   AppState,
   type AppStateStatus,
-  FlatList,
   Pressable,
+  SectionList,
   StyleSheet,
   View,
 } from 'react-native';
@@ -50,14 +50,7 @@ import { log } from '../../src/utils/log';
 // Types
 // ---------------------------------------------------------------------------
 
-type ModelStatus = 'checking' | 'idle' | 'downloading' | 'ready' | 'benchmarking' | 'unsupported';
-
-interface RowState {
-  status: ModelStatus;
-  /** Download progress 0–1. */
-  progress: number;
-  benchmark: BenchmarkResult | null;
-}
+type ModelStatus = 'idle' | 'downloading' | 'ready' | 'benchmarking' | 'unsupported';
 
 type EmbedJobState =
   | { kind: 'idle' }
@@ -65,6 +58,22 @@ type EmbedJobState =
   | { kind: 'running'; pending: number }
   | { kind: 'done' }
   | { kind: 'error'; message: string };
+
+interface Section {
+  title: string;
+  data: CatalogEntry[];
+}
+
+// ---------------------------------------------------------------------------
+// Sections definition
+// ---------------------------------------------------------------------------
+
+const SECTIONS: Section[] = [
+  { title: 'Answers', data: CATALOG.filter(e => e.kind === 'generator') },
+  { title: 'Search by meaning', data: CATALOG.filter(e => e.kind === 'embedder') },
+  { title: 'Listen', data: CATALOG.filter(e => e.kind === 'tts') },
+  { title: 'Explain drill', data: CATALOG.filter(e => e.kind === 'stt') },
+];
 
 // ---------------------------------------------------------------------------
 // BenchSession adapter
@@ -90,7 +99,7 @@ function toBenchSession(session: LLMChatSession): BenchSession {
 // Screen
 // ---------------------------------------------------------------------------
 
-/** Settings › Models — download, benchmark and manage on-device AI models. */
+/** Settings > Models — download, benchmark and manage on-device AI models. */
 export default function ModelsScreen() {
   const { roles } = useTheme();
   const router = useRouter();
@@ -98,33 +107,22 @@ export default function ModelsScreen() {
   const dbState = useDbState();
   const defaultGenerator = useSettings(s => s.defaultGenerator);
 
-  // Per-row download state
-  const [rowStates, setRowStates] = useState<Record<string, RowState>>(() => {
-    const init: Record<string, RowState> = {};
-    for (const e of CATALOG) {
-      init[e.id] = { status: 'checking', progress: 0, benchmark: getBenchmark(e.id) };
-    }
+  // Benchmarks stored per model id; benchmarkingIds tracks in-progress runs
+  const [benchmarks, setBenchmarksMap] = useState<Record<string, BenchmarkResult | null>>(() => {
+    const init: Record<string, BenchmarkResult | null> = {};
+    for (const e of CATALOG) init[e.id] = getBenchmark(e.id);
     return init;
   });
+  const [benchmarkingIds, setBenchmarkingIds] = useState<ReadonlySet<string>>(new Set());
 
-  // Live status from model store (replaces per-mount isReady() check — FIX-03 B01)
+  // Live status and progress from model store — single source of truth (B06)
   const modelRecords = useModelStore(s => s.records);
-
-  // Track previous model records to detect failed-state transitions for Alerts
   const prevRecordsRef = useRef(modelRecords);
 
-  // Embedding job state (for the embedder section)
+  // Embedding job state
   const [totalChunks, setTotalChunks] = useState<number | null>(null);
   const [embedState, setEmbedState] = useState<EmbedJobState>({ kind: 'idle' });
   const jobRef = useRef<EmbeddingJob | null>(null);
-
-  // ---------------------------------------------------------------------------
-  // Helpers: state updaters
-  // ---------------------------------------------------------------------------
-
-  const patchRow = useCallback((id: string, patch: Partial<RowState>) => {
-    setRowStates(prev => ({ ...prev, [id]: { ...prev[id], ...patch } }));
-  }, []);
 
   // ---------------------------------------------------------------------------
   // On mount: fetch pending embed count
@@ -147,7 +145,7 @@ export default function ModelsScreen() {
     return () => sub.remove();
   }, []);
 
-  // Dispose embedder on unmount (downloads continue in the background via downloadManager)
+  // Dispose embedder on unmount
   useEffect(() => {
     return () => {
       jobRef.current?.cancel();
@@ -233,7 +231,6 @@ export default function ModelsScreen() {
           onPress: () => {
             try {
               removeModel(entry);
-              patchRow(entry.id, { status: 'idle', progress: 0 });
               useModelStore.getState().setAbsent(entry.id);
             } catch {
               log('models.delete-failed');
@@ -242,7 +239,7 @@ export default function ModelsScreen() {
         },
       ],
     );
-  }, [patchRow]);
+  }, []);
 
   // ---------------------------------------------------------------------------
   // Set default generator
@@ -266,11 +263,14 @@ export default function ModelsScreen() {
         {
           text: 'Benchmark',
           onPress: async () => {
-            patchRow(entry.id, { status: 'benchmarking' });
+            setBenchmarkingIds(prev => new Set([...prev, entry.id]));
             disposeGenerator();
             try {
               const localCfg = await getLocalLLMConfig(entry);
-              if (!localCfg) { patchRow(entry.id, { status: 'ready' }); return; }
+              if (!localCfg) {
+                setBenchmarkingIds(prev => { const s = new Set(prev); s.delete(entry.id); return s; });
+                return;
+              }
               const loadStart = Date.now();
               const session = await createLLMChatSession(
                 localCfg,
@@ -282,16 +282,17 @@ export default function ModelsScreen() {
               session.dispose();
               const br: BenchmarkResult = { ...result, timestamp: Date.now() };
               setBenchmark(entry.id, br);
-              patchRow(entry.id, { status: 'ready', benchmark: br });
+              setBenchmarksMap(prev => ({ ...prev, [entry.id]: br }));
             } catch {
               log('models.benchmark-failed');
-              patchRow(entry.id, { status: 'ready' });
+            } finally {
+              setBenchmarkingIds(prev => { const s = new Set(prev); s.delete(entry.id); return s; });
             }
           },
         },
       ],
     );
-  }, [patchRow]);
+  }, []);
 
   // ---------------------------------------------------------------------------
   // Embedding job
@@ -333,64 +334,117 @@ export default function ModelsScreen() {
     setEmbedState({ kind: 'idle' });
   }, []);
 
+  const handleRebuildEmbedding = useCallback(() => {
+    Alert.alert(
+      'Rebuild embeddings?',
+      'This re-indexes all notes from scratch. It may take several minutes.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Rebuild',
+          style: 'destructive',
+          onPress: () => {
+            setTotalChunks(null);
+            setEmbedState({ kind: 'idle' });
+            startEmbedding();
+          },
+        },
+      ],
+    );
+  }, [startEmbedding]);
+
   const embedStatusText = (): string => {
     switch (embedState.kind) {
-      case 'loading': return 'Loading model…';
+      case 'loading': return 'Loading model...';
       case 'running': return `${embedState.pending} chunk${embedState.pending === 1 ? '' : 's'} remaining`;
       case 'done': return 'All chunks embedded';
       case 'error': return `Error: ${embedState.message}`;
       default:
-        return totalChunks === null ? '…'
+        return totalChunks === null ? '...'
           : totalChunks === 0 ? 'All chunks embedded'
           : `${totalChunks} chunks pending`;
     }
   };
 
   const isEmbedRunning = embedState.kind === 'loading' || embedState.kind === 'running';
+  const nothingToEmbed =
+    embedState.kind === 'done' || (totalChunks !== null && totalChunks === 0);
 
   // ---------------------------------------------------------------------------
-  // Render helpers
+  // Status helpers — read exclusively from modelRecords + benchmarkingIds (B06)
   // ---------------------------------------------------------------------------
 
-  function statusLabel(state: RowState): string {
-    switch (state.status) {
-      case 'checking': return 'Checking…';
-      case 'idle': return 'Not downloaded';
-      case 'downloading': return `Downloading ${Math.round(state.progress * 100)}%`;
-      case 'ready': return 'Ready';
-      case 'benchmarking': return 'Benchmarking…';
-      case 'unsupported': return 'Not supported';
-    }
-  }
-
-  function statusTone(state: RowState): 'accent' | 'muted' | 'text' {
-    if (state.status === 'ready') return 'accent';
-    if (state.status === 'unsupported') return 'muted';
-    return 'text';
-  }
-
-  /** Derives the effective display status from the store and local benchmarking state. */
   function effectiveStatus(entry: CatalogEntry): ModelStatus {
     if (entry.runtime !== 'executorch' || !getExecuTorchConfig(entry.id)) return 'unsupported';
-    const local = rowStates[entry.id]?.status;
-    if (local === 'benchmarking' || local === 'downloading') return local;
+    if (benchmarkingIds.has(entry.id)) return 'benchmarking';
     const st = modelRecords[entry.id]?.status;
     if (st === 'ready') return 'ready';
     if (st === 'downloading') return 'downloading';
     return 'idle';
   }
 
-  const renderEntry = ({ item: entry }: { item: CatalogEntry }) => {
-    const state = rowStates[entry.id] ?? { status: 'idle', progress: 0, benchmark: null };
+  function statusLabel(entry: CatalogEntry): string {
     const status = effectiveStatus(entry);
-    const derivedState: RowState = { ...state, status };
+    switch (status) {
+      case 'idle': return 'Not downloaded';
+      case 'downloading': {
+        const p = modelRecords[entry.id]?.progress ?? 0;
+        const pct = Math.round(p * 100);
+        const doneMB = Math.round(p * entry.sizeMB);
+        return `Downloading ${pct}% · ${doneMB} of ${entry.sizeMB} MB`;
+      }
+      case 'ready': return 'Ready';
+      case 'benchmarking': return 'Benchmarking...';
+      case 'unsupported': return 'Not available on this phone';
+    }
+  }
+
+  function statusTone(status: ModelStatus): 'accent' | 'muted' | 'text' {
+    if (status === 'ready') return 'accent';
+    if (status === 'unsupported') return 'muted';
+    return 'text';
+  }
+
+  // ---------------------------------------------------------------------------
+  // Render helpers
+  // ---------------------------------------------------------------------------
+
+  const renderSectionHeader = ({ section }: { section: Section }) => (
+    <View style={[styles.sectionHeader, { backgroundColor: roles.bg }]}>
+      <AppText variant="label" tone="muted">{section.title.toUpperCase()}</AppText>
+    </View>
+  );
+
+  const renderEntry = ({ item: entry }: { item: CatalogEntry }) => {
+    const status = effectiveStatus(entry);
+    const benchmark = benchmarks[entry.id] ?? null;
+
+    // Unsupported runtime — collapsed "not available" row (B07)
+    if (status === 'unsupported') {
+      return (
+        <View style={[styles.card, { backgroundColor: roles.surface, borderColor: roles.border }]}>
+          <View style={styles.cardHeader}>
+            <View style={styles.cardInfo}>
+              <AppText variant="cardTitle" tone="muted">{entry.label}</AppText>
+              <AppText tone="muted" variant="sm">{entry.license}</AppText>
+            </View>
+            <AppText tone="muted" variant="sm">Not available</AppText>
+          </View>
+          <AppText tone="muted" variant="sm">
+            This model requires a runtime not yet supported on this device.
+          </AppText>
+        </View>
+      );
+    }
+
     const isDefault = defaultGenerator === entry.id;
-    const canDownload = status === 'idle' && entry.runtime === 'executorch';
-    const canDelete = status === 'ready' && entry.runtime === 'executorch';
+    const canDownload = status === 'idle';
+    const canDelete = status === 'ready';
     const canSetDefault = status === 'ready' && entry.kind === 'generator' && !isDefault;
-    const canBenchmark = status === 'ready' && entry.kind === 'generator' && entry.runtime === 'executorch';
+    const canBenchmark = status === 'ready' && entry.kind === 'generator';
     const isDownloading = status === 'downloading';
     const isBusy = status === 'benchmarking' || isDownloading;
+    const progress = modelRecords[entry.id]?.progress ?? 0;
 
     return (
       <View style={[styles.card, { backgroundColor: roles.surface, borderColor: roles.border }]}>
@@ -408,14 +462,11 @@ export default function ModelsScreen() {
             <AppText tone="muted" variant="sm">
               {entry.sizeMB > 0 ? `${entry.sizeMB} MB · ` : ''}{entry.license}
             </AppText>
-            {!!entry.note && (
-              <AppText tone="muted" variant="sm">{entry.note}</AppText>
-            )}
           </View>
-          <AppText tone={statusTone(derivedState)} variant="sm">{statusLabel(derivedState)}</AppText>
+          <AppText tone={statusTone(status)} variant="sm">{statusLabel(entry)}</AppText>
         </View>
 
-        {/* Progress bar — reads from model store so it survives screen remounts */}
+        {/* Progress bar — reads from model store (B06) */}
         {isDownloading && (
           <View style={[styles.progressTrack, { backgroundColor: roles.border }]}>
             <View
@@ -423,7 +474,7 @@ export default function ModelsScreen() {
                 styles.progressFill,
                 {
                   backgroundColor: roles.accent,
-                  width: `${Math.round((modelRecords[entry.id]?.progress ?? 0) * 100)}%`,
+                  width: `${Math.round(progress * 100)}%`,
                 },
               ]}
             />
@@ -431,9 +482,9 @@ export default function ModelsScreen() {
         )}
 
         {/* Benchmark result */}
-        {state.benchmark && (
+        {benchmark && (
           <AppText tone="muted" variant="sm">
-            {`Load ${state.benchmark.loadMs} ms · TTFT ${state.benchmark.ttftMs} ms · ${state.benchmark.tokPerSec} tok/s`}
+            {`Load ${benchmark.loadMs} ms · TTFT ${benchmark.ttftMs} ms · ${benchmark.tokPerSec} tok/s`}
           </AppText>
         )}
 
@@ -462,28 +513,40 @@ export default function ModelsScreen() {
   };
 
   // ---------------------------------------------------------------------------
-  // Render
+  // Embedding footer card (B07)
   // ---------------------------------------------------------------------------
 
-  const footer = (
+  const embedFooter = (
     <View style={[styles.card, { backgroundColor: roles.surface, borderColor: roles.border }]}>
       <AppText variant="cardTitle">Embedding job</AppText>
       <AppText tone="muted" variant="sm">{embedStatusText()}</AppText>
-      <Button
-        label={isEmbedRunning ? 'Stop' : 'Start Embedding'}
-        variant={isEmbedRunning ? 'ghost' : 'primary'}
-        onPress={isEmbedRunning ? stopEmbedding : startEmbedding}
-      />
+      <View style={styles.actions}>
+        {isEmbedRunning && (
+          <Button label="Stop" variant="ghost" onPress={stopEmbedding} />
+        )}
+        {!isEmbedRunning && !nothingToEmbed && (
+          <Button label="Start Embedding" variant="primary" onPress={startEmbedding} />
+        )}
+        {!isEmbedRunning && nothingToEmbed && (
+          <Button label="Rebuild" variant="ghost" onPress={handleRebuildEmbedding} />
+        )}
+      </View>
     </View>
   );
 
+  // ---------------------------------------------------------------------------
+  // Render
+  // ---------------------------------------------------------------------------
+
   return (
-    <FlatList
+    <SectionList
       style={{ backgroundColor: roles.bg }}
       contentContainerStyle={[styles.list, { paddingTop: insets.top + space[4] }]}
-      data={CATALOG}
+      sections={SECTIONS}
       keyExtractor={e => e.id}
       renderItem={renderEntry}
+      renderSectionHeader={renderSectionHeader}
+      stickySectionHeadersEnabled={false}
       ListHeaderComponent={(
         <>
           <Pressable
@@ -498,15 +561,16 @@ export default function ModelsScreen() {
           <AppText variant="title" style={styles.heading}>Models</AppText>
         </>
       )}
-      ListFooterComponent={footer}
+      ListFooterComponent={embedFooter}
     />
   );
 }
 
 const styles = StyleSheet.create({
-  list: { paddingHorizontal: space[4], gap: space[4], paddingBottom: space[12] },
+  list: { paddingHorizontal: space[4], gap: space[2], paddingBottom: space[12] },
   backBtn: { marginBottom: space[2] },
-  heading: { marginBottom: space[2] },
+  heading: { marginBottom: space[4] },
+  sectionHeader: { paddingVertical: space[2], paddingTop: space[4] },
   card: {
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,

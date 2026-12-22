@@ -8,9 +8,9 @@ Phone not connected — tasks marked `code done · phone pending` until verified
 
 | Task | Scope | Status | Commit |
 |------|-------|--------|--------|
-| T01 | Today rows and Inbox (B01, B02) | todo | — |
-| T02 | Reader header and Contents (B03, B04) | todo | — |
-| T03 | Models screen (B06, B07) | todo | — |
+| T01 | Today rows and Inbox (B01, B02) | code done · phone pending | 27c9465 |
+| T02 | Reader header and Contents (B03, B04) | code done · phone pending | 3476d42 |
+| T03 | Models screen (B06, B07) | code done · phone pending | — |
 | T04 | One screen frame (B08, B09, B10) | todo | — |
 | T05 | Graph (B11) | todo | — |
 | T06 | Clean card text (B19, B20, mojibake) | todo | — |
@@ -29,13 +29,13 @@ Phone not connected — tasks marked `code done · phone pending` until verified
 
 | Bug | Sev | Task | Status |
 |-----|-----|------|--------|
-| B01 | B | T01 | todo |
-| B02 | C | T01 | todo |
-| B03 | A | T02 | todo |
-| B04 | B | T02 | todo |
+| B01 | B | T01 | code done · phone pending |
+| B02 | C | T01 | code done · phone pending |
+| B03 | A | T02 | code done · phone pending |
+| B04 | B | T02 | code done · phone pending |
 | B05 | A | T07 | todo |
-| B06 | B | T03 | todo |
-| B07 | C | T03 | todo |
+| B06 | B | T03 | code done · phone pending |
+| B07 | C | T03 | code done · phone pending |
 | B08 | C | T04 | todo |
 | B09 | B | T04 | todo |
 | B10 | C | T04 | todo |

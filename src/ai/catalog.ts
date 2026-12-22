@@ -83,7 +83,6 @@ export const CATALOG: CatalogEntry[] = [
     runtime: 'litertlm',
     sizeMB: 2583,
     license: 'Apache-2.0',
-    note: 'needs modules/native-llm (P2-T09)',
     source: { url: 'https://huggingface.co/lm-kit-community/gemma-4-e2b-litertlm' },
   },
   {
@@ -93,7 +92,6 @@ export const CATALOG: CatalogEntry[] = [
     runtime: 'mlkit',
     sizeMB: 0,
     license: 'ML Kit GenAI terms',
-    note: 'supported phones only (P2-T10)',
     source: {},
   },
   {
@@ -120,7 +118,7 @@ export const CATALOG: CatalogEntry[] = [
     label: 'Kokoro EN-US · text-to-speech',
     kind: 'tts',
     runtime: 'executorch',
-    sizeMB: 90,
+    sizeMB: 332,
     license: 'Apache-2.0',
     isDefault: true,
     source: { executorch: 'textToSpeech.KOKORO.EN_US.XNNPACK_FP32' },
