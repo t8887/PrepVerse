@@ -15,7 +15,7 @@ Source: 3-minute screen recording on POCO F7, 2026-12-22.
 | T06 | Ask encoding artifacts | ✅ done | — |
 | T07 | Settings & Library display fixes | ✅ done | — |
 | T08 | Review today date IST fix | ✅ done | — |
-| T09 | — | — | — |
+| T09 | STAR edit keyboard avoidance | ✅ done | — |
 | T10 | — | — | — |
 | T11 | — | — | — |
 | T12 | — | — | — |
@@ -125,8 +125,19 @@ POSIX paths. Fix: prefix raw paths with `file://` before constructing `FSFile`.
 
 **Fix (B21):** `const today = toISTDate(now);` — `toISTDate` was already imported from `src/review/streak`.
 
+## Bugs addressed by T09
+
+| Bug | Description |
+|-----|-------------|
+| B22 | STAR edit screen used native `KeyboardAvoidingView` from `react-native`. On Android New Architecture this mis-measures the keyboard height (same root cause as B09/T03), so multiline text inputs were hidden behind the keyboard |
+
+**Root cause (B22):** `app/star/[storyId].tsx` imported `KeyboardAvoidingView` from `react-native` core. On New Architecture Android, the core component's inset calculation is broken (D-103). The STAR edit form has 6 multiline fields; without correct keyboard avoidance they scroll behind the keyboard.
+
+**Fix (B22):** Replace the import with `KeyboardAvoidingView` from `react-native-keyboard-controller` — same fix applied to the Ask screen in T03. `KeyboardProvider` is already installed at root (`_layout.tsx`) from T03.
+
 ## Log
 
+- 2026-12-22 · T09 done
 - 2026-12-22 · T08 done
 - 2026-12-22 · T07 done
 - 2026-12-22 · T06 done
