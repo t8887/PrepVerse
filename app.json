@@ -84,7 +84,6 @@
       ],
       "expo-sharing",
       "expo-audio",
-      "react-native-keyboard-controller",
       "react-native-audio-api"
     ],
     "experiments": {
