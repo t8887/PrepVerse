@@ -6,7 +6,7 @@ import type { FolderFileRow } from '../../src/db/repositories/library';
 import { libraryRepo } from '../../src/db/repositories/library';
 import { radius, space } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
-import { AppText, ErrorState, MonoLabel, StatusPill, type Status } from '../../src/ui';
+import { AppText, ErrorState, MonoLabel, ScreenHeader, StatusPill, type Status } from '../../src/ui';
 
 /** Formats an ISO timestamp as a short relative label. */
 function relativeDate(iso: string): string {
@@ -96,9 +96,20 @@ function FileRow({
 export default function FolderScreen() {
   const { roles } = useTheme();
   const router = useRouter();
-  const { folder } = useLocalSearchParams<{ folder: string }>();
+  const { folder, domain, fileCount, cardCount } = useLocalSearchParams<{
+    folder: string;
+    domain?: string;
+    fileCount?: string;
+    cardCount?: string;
+  }>();
   const dbState = useDbState();
   const [files, setFiles] = useState<FolderFileRow[]>([]);
+
+  const displayName = domain ?? folder ?? '';
+  const subtitle =
+    fileCount != null && cardCount != null
+      ? `${fileCount} ${Number(fileCount) === 1 ? 'file' : 'files'} · ${cardCount} cards`
+      : undefined;
 
   useFocusEffect(
     useCallback(() => {
@@ -113,21 +124,11 @@ export default function FolderScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: roles.bg }}>
-      {/* Back header */}
-      <View style={[styles.header, { borderBottomColor: roles.border }]}>
-        <Pressable
-          onPress={() => router.back()}
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          hitSlop={12}
-          style={{ marginRight: space[3] }}
-        >
-          <AppText tone="accent">← Back</AppText>
-        </Pressable>
-        <AppText variant="title" numberOfLines={1} style={{ flex: 1 }}>
-          {folder ?? ''}
-        </AppText>
-      </View>
+      <ScreenHeader
+        title={displayName}
+        onBack={() => router.back()}
+        subtitle={subtitle}
+      />
 
       <FlatList
         data={files}
@@ -165,13 +166,6 @@ export default function FolderScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: space[4],
-    paddingVertical: space[3],
-    borderBottomWidth: 1,
-  },
   row: {
     borderRadius: radius.lg,
     borderWidth: 1,

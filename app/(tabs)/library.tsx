@@ -85,6 +85,7 @@ export default function Library() {
   const [showPrivate, setShowPrivate] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const loadedRef = useRef(false);
 
   const load = useCallback(
@@ -102,8 +103,7 @@ export default function Library() {
   useFocusEffect(
     useCallback(() => {
       if (dbState.status !== 'ready') return;
-      void load(dbState.db);
-      loadedRef.current = true;
+      void load(dbState.db).then(() => { setLoaded(true); loadedRef.current = true; });
     }, [dbState, load]),
   );
 
@@ -183,14 +183,21 @@ export default function Library() {
             onPress={() =>
               router.push({
                 pathname: '/folder/[folder]',
-                params: { folder: item.folder },
+                params: {
+                  folder: item.folder,
+                  domain: item.domain,
+                  fileCount: String(item.file_count),
+                  cardCount: String(item.question_count),
+                },
               })
             }
           />
         )}
         ListEmptyComponent={
           <View style={styles.center}>
-            {!showPrivate && privateCount === 0 ? (
+            {!loaded ? (
+              <AppText tone="muted">Loading…</AppText>
+            ) : !showPrivate && privateCount === 0 ? (
               <AppText tone="muted">No notes yet. Pull down to sync.</AppText>
             ) : !showPrivate ? (
               <AppText tone="muted">

@@ -1,7 +1,6 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { useDbState } from '../../src/db/DbProvider';
 import { metaRepo } from '../../src/db/repositories/meta';
 import { useSettings, updateSettings } from '../../src/settings/settingsStore';
@@ -9,7 +8,7 @@ import { createDeviceSyncDeps } from '../../src/sync/syncRuntime';
 import { runSync } from '../../src/sync/syncRunner';
 import { radius, space } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
-import { AppText, Button } from '../../src/ui';
+import { AppText, Button, ScreenHeader } from '../../src/ui';
 
 function Row({ label, value }: { label: string; value: string }) {
   const { roles } = useTheme();
@@ -25,7 +24,6 @@ function Row({ label, value }: { label: string; value: string }) {
 export default function SyncSettingsScreen() {
   const { roles } = useTheme();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const dbState = useDbState();
   const settings = useSettings();
   const [commit, setCommit] = useState<string | null>(null);
@@ -56,20 +54,12 @@ export default function SyncSettingsScreen() {
   }
 
   return (
-    <ScrollView
-      style={{ backgroundColor: roles.bg }}
-      contentContainerStyle={[styles.list, { paddingTop: insets.top + space[4] }]}
-    >
-      <Pressable
-        onPress={() => router.back()}
-        hitSlop={8}
-        accessibilityRole="button"
-        accessibilityLabel="Back"
-        style={styles.backBtn}
+    <>
+      <ScreenHeader title="Sync" onBack={() => router.back()} />
+      <ScrollView
+        style={{ backgroundColor: roles.bg }}
+        contentContainerStyle={styles.list}
       >
-        <AppText tone="accent">← Back</AppText>
-      </Pressable>
-      <AppText variant="title" style={styles.heading}>Sync</AppText>
 
       {commit ? (
         <View style={[styles.card, { backgroundColor: roles.surface, borderColor: roles.border }]}>
@@ -116,14 +106,13 @@ export default function SyncSettingsScreen() {
           </AppText>
         </View>
       </View>
-    </ScrollView>
+      </ScrollView>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  list: { paddingHorizontal: space[4], gap: space[4], paddingBottom: space[12] },
-  backBtn: { marginBottom: space[2] },
-  heading: { marginBottom: space[2] },
+  list: { paddingHorizontal: space[4], gap: space[4], paddingBottom: space[12], paddingTop: space[4] },
   card: {
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,

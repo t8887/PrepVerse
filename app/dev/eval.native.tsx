@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useRef, useState } from 'react';
 import {
   Alert,
@@ -328,9 +329,9 @@ export default function EvalScreen() {
             hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel="Back"
-            style={styles.backBtn}
+            style={styles.navBack}
           >
-            <AppText tone="accent">← Back</AppText>
+            <Ionicons name="arrow-back" size={24} color={String(roles.accent)} />
           </Pressable>
           <AppText variant="title" style={styles.heading}>Ask Eval</AppText>
           <View style={styles.actions}>
@@ -357,7 +358,7 @@ export default function EvalScreen() {
 
 const styles = StyleSheet.create({
   list: { paddingHorizontal: space[4], gap: space[2], paddingBottom: space[12] },
-  backBtn: { marginBottom: space[2] },
+  navBack: { marginBottom: space[2] },
   heading: { marginBottom: space[2] },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2], marginBottom: space[3] },
   summary: {

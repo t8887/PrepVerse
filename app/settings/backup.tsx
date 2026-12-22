@@ -3,8 +3,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useDbState } from '../../src/db/DbProvider';
 import { buildBackup } from '../../src/backup/export';
 import type { BackupCounts } from '../../src/backup/export';
@@ -13,7 +12,7 @@ import { useSettings } from '../../src/settings/settingsStore';
 import { toISTDate } from '../../src/review/streak';
 import { fontSize, radius, space } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
-import { AppText, Button } from '../../src/ui';
+import { AppText, Button, ScreenHeader } from '../../src/ui';
 
 type Status =
   | { kind: 'idle' }
@@ -29,7 +28,6 @@ export default function BackupScreen() {
   const router = useRouter();
   const dbState = useDbState();
   const settings = useSettings();
-  const insets = useSafeAreaInsets();
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
   const [resetText, setResetText] = useState('');
 
@@ -86,21 +84,12 @@ export default function BackupScreen() {
   const busy = status.kind === 'busy';
 
   return (
-    <ScrollView
-      style={{ backgroundColor: roles.bg }}
-      contentContainerStyle={[styles.list, { paddingTop: insets.top + space[4] }]}
-    >
-      <Pressable
-        onPress={() => router.back()}
-        hitSlop={8}
-        accessibilityRole="button"
-        accessibilityLabel="Back"
-        style={styles.backBtn}
+    <>
+      <ScreenHeader title="Backup & import" onBack={() => router.back()} />
+      <ScrollView
+        style={{ backgroundColor: roles.bg }}
+        contentContainerStyle={styles.list}
       >
-        <AppText tone="accent">← Back</AppText>
-      </Pressable>
-
-      <AppText variant="title" style={styles.heading}>Backup &amp; import</AppText>
 
       {/* Export */}
       <View style={[styles.card, { backgroundColor: roles.surface, borderColor: roles.border }]}>
@@ -164,14 +153,13 @@ export default function BackupScreen() {
           <AppText tone="muted">Error: {status.message}</AppText>
         </View>
       )}
-    </ScrollView>
+      </ScrollView>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  list: { paddingHorizontal: space[4], gap: space[3], paddingBottom: space[12] },
-  backBtn: { marginBottom: space[2] },
-  heading: { marginBottom: space[2] },
+  list: { paddingHorizontal: space[4], gap: space[3], paddingBottom: space[12], paddingTop: space[4] },
   card: {
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,

@@ -1,11 +1,10 @@
 import { useRouter } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSettings, updateSettings } from '../../src/settings/settingsStore';
 import { cancelReminder } from '../../src/notifications/reminder';
 import { fontSize, radius, space } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
-import { AppText } from '../../src/ui';
+import { AppText, ScreenHeader } from '../../src/ui';
 
 const TIME_OPTIONS = [
   '07:00', '07:30', '08:00', '08:30', '09:00',
@@ -109,26 +108,14 @@ export default function SettingsScreen() {
   const { roles } = useTheme();
   const router = useRouter();
   const settings = useSettings();
-  const insets = useSafeAreaInsets();
 
   return (
-    <ScrollView
-      style={{ backgroundColor: roles.bg }}
-      contentContainerStyle={[styles.list, { paddingTop: insets.top + space[4] }]}
-    >
-      {/* Back button */}
-      <Pressable
-        onPress={() => router.back()}
-        hitSlop={8}
-        accessibilityRole="button"
-        accessibilityLabel="Back"
-        style={styles.backBtn}
+    <>
+      <ScreenHeader title="Settings" onBack={() => router.back()} />
+      <ScrollView
+        style={{ backgroundColor: roles.bg }}
+        contentContainerStyle={styles.list}
       >
-        <AppText tone="accent">← Back</AppText>
-      </Pressable>
-
-      <AppText variant="title" style={styles.heading}>Settings</AppText>
-
       {/* Appearance */}
       <GroupLabel label="Appearance" />
       <GroupCard>
@@ -243,14 +230,13 @@ export default function SettingsScreen() {
       <GroupCard>
         <SettingsRow label="PrepVerse" right={<AppText tone="muted">v0.1.0</AppText>} last />
       </GroupCard>
-    </ScrollView>
+      </ScrollView>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  list: { paddingHorizontal: space[4], gap: space[2], paddingBottom: space[12] },
-  backBtn: { marginBottom: space[2] },
-  heading: { marginBottom: space[2] },
+  list: { paddingHorizontal: space[4], gap: space[2], paddingBottom: space[12], paddingTop: space[4] },
   groupLabel: {
     marginTop: space[2],
     marginBottom: space[1],

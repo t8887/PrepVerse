@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -157,8 +158,9 @@ export default function PackScreen() {
           accessibilityRole="button"
           accessibilityLabel="Back"
           hitSlop={12}
+          style={styles.iconBack}
         >
-          <AppText tone="accent">← Back</AppText>
+          <Ionicons name="arrow-back" size={24} color={String(roles.accent)} />
         </Pressable>
         <View style={{ flex: 1, paddingHorizontal: space[3] }}>
           <AppText variant="lead" numberOfLines={1}>
@@ -278,6 +280,12 @@ const styles = StyleSheet.create({
   },
   center: {
     flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconBack: {
+    width: 40,
+    height: 40,
     alignItems: 'center',
     justifyContent: 'center',
   },

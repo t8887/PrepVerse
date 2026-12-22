@@ -3,12 +3,10 @@ import {
   Alert,
   AppState,
   type AppStateStatus,
-  Pressable,
   SectionList,
   StyleSheet,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import {
   createLLMChatSession,
@@ -43,7 +41,7 @@ import { runBenchmark, type BenchSession } from '../../src/ai/benchmark';
 import { useSettings, updateSettings } from '../../src/settings/settingsStore';
 import { radius, space } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
-import { AppText, Button } from '../../src/ui';
+import { AppText, Button, ScreenHeader } from '../../src/ui';
 import { log } from '../../src/utils/log';
 
 // ---------------------------------------------------------------------------
@@ -103,7 +101,6 @@ function toBenchSession(session: LLMChatSession): BenchSession {
 export default function ModelsScreen() {
   const { roles } = useTheme();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const dbState = useDbState();
   const defaultGenerator = useSettings(s => s.defaultGenerator);
 
@@ -539,37 +536,24 @@ export default function ModelsScreen() {
   // ---------------------------------------------------------------------------
 
   return (
-    <SectionList
-      style={{ backgroundColor: roles.bg }}
-      contentContainerStyle={[styles.list, { paddingTop: insets.top + space[4] }]}
-      sections={SECTIONS}
-      keyExtractor={e => e.id}
-      renderItem={renderEntry}
-      renderSectionHeader={renderSectionHeader}
-      stickySectionHeadersEnabled={false}
-      ListHeaderComponent={(
-        <>
-          <Pressable
-            onPress={() => router.back()}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            style={styles.backBtn}
-          >
-            <AppText tone="accent">← Back</AppText>
-          </Pressable>
-          <AppText variant="title" style={styles.heading}>Models</AppText>
-        </>
-      )}
-      ListFooterComponent={embedFooter}
-    />
+    <>
+      <ScreenHeader title="Models" onBack={() => router.back()} />
+      <SectionList
+        style={{ backgroundColor: roles.bg }}
+        contentContainerStyle={styles.list}
+        sections={SECTIONS}
+        keyExtractor={e => e.id}
+        renderItem={renderEntry}
+        renderSectionHeader={renderSectionHeader}
+        stickySectionHeadersEnabled={false}
+        ListFooterComponent={embedFooter}
+      />
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  list: { paddingHorizontal: space[4], gap: space[2], paddingBottom: space[12] },
-  backBtn: { marginBottom: space[2] },
-  heading: { marginBottom: space[4] },
+  list: { paddingHorizontal: space[4], gap: space[2], paddingBottom: space[12], paddingTop: space[2] },
   sectionHeader: { paddingVertical: space[2], paddingTop: space[4] },
   card: {
     borderRadius: radius.md,
