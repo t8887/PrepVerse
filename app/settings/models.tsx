@@ -30,12 +30,15 @@ import {
   setBenchmark,
 } from '../../src/ai/catalog';
 import {
-  ensureDownloaded,
   remove as removeModel,
   getExecuTorchConfig,
   getLocalLLMConfig,
 } from '../../src/ai/modelFiles';
 import { useModelStore } from '../../src/ai/modelStore';
+import {
+  startDownload,
+  cancelDownload as cancelModelDownload,
+} from '../../src/ai/downloadManager';
 import { runBenchmark, type BenchSession } from '../../src/ai/benchmark';
 import { useSettings, updateSettings } from '../../src/settings/settingsStore';
 import { radius, space } from '../../src/theme/tokens';
@@ -104,8 +107,11 @@ export default function ModelsScreen() {
     return init;
   });
 
-  // AbortController refs for active downloads
-  const abortRefs = useRef<Record<string, AbortController>>({});
+  // Live status from model store (replaces per-mount isReady() check — FIX-03 B01)
+  const modelRecords = useModelStore(s => s.records);
+
+  // Track previous model records to detect failed-state transitions for Alerts
+  const prevRecordsRef = useRef(modelRecords);
 
   // Embedding job state (for the embedder section)
   const [totalChunks, setTotalChunks] = useState<number | null>(null);
@@ -119,9 +125,6 @@ export default function ModelsScreen() {
   const patchRow = useCallback((id: string, patch: Partial<RowState>) => {
     setRowStates(prev => ({ ...prev, [id]: { ...prev[id], ...patch } }));
   }, []);
-
-  // Live status from model store (replaces per-mount isReady() check — FIX-03 B01)
-  const modelRecords = useModelStore(s => s.records);
 
   // ---------------------------------------------------------------------------
   // On mount: fetch pending embed count
@@ -144,14 +147,25 @@ export default function ModelsScreen() {
     return () => sub.remove();
   }, []);
 
-  // Dispose embedder on unmount; cancel any active downloads
+  // Dispose embedder on unmount (downloads continue in the background via downloadManager)
   useEffect(() => {
     return () => {
       jobRef.current?.cancel();
       disposeEmbedder();
-      for (const ac of Object.values(abortRefs.current)) ac.abort();
     };
   }, []);
+
+  // Show an alert when a model transitions into the 'failed' state
+  useEffect(() => {
+    for (const [id, record] of Object.entries(modelRecords)) {
+      const prev = prevRecordsRef.current[id];
+      if (prev?.status !== 'failed' && record.status === 'failed' && record.error) {
+        Alert.alert('Download failed', record.error);
+        break;
+      }
+    }
+    prevRecordsRef.current = modelRecords;
+  }, [modelRecords]);
 
   // ---------------------------------------------------------------------------
   // Wi-Fi / space guards
@@ -192,45 +206,15 @@ export default function ModelsScreen() {
   const handleDownload = useCallback(async (entry: CatalogEntry) => {
     if (!(await wifiOk(entry))) return;
     if (!spaceOk(entry)) return;
-
-    const cfg = getExecuTorchConfig(entry.id);
-    if (!cfg) return;
-
-    const ac = new AbortController();
-    abortRefs.current[entry.id] = ac;
-    patchRow(entry.id, { status: 'downloading', progress: 0 });
-
-    try {
-      await ensureDownloaded(cfg, entry, {
-        onProgress: p => {
-          patchRow(entry.id, { progress: p });
-          useModelStore.getState().setDownloading(entry.id, p);
-        },
-        signal: ac.signal,
-      });
-      patchRow(entry.id, { status: 'ready', progress: 1 });
-      useModelStore.getState().setReady(entry.id);
-    } catch (e) {
-      if (ac.signal.aborted) {
-        patchRow(entry.id, { status: 'idle', progress: 0 });
-        useModelStore.getState().setAbsent(entry.id);
-      } else {
-        log('models.download-failed');
-        patchRow(entry.id, { status: 'idle', progress: 0 });
-        useModelStore.getState().setFailed(entry.id, e instanceof Error ? e.message : 'Unknown error');
-        Alert.alert('Download failed', e instanceof Error ? e.message : 'Unknown error');
-      }
-    } finally {
-      delete abortRefs.current[entry.id];
-    }
-  }, [patchRow]);
+    startDownload(entry);
+  }, []);
 
   // ---------------------------------------------------------------------------
   // Cancel download
   // ---------------------------------------------------------------------------
 
   const handleCancel = useCallback((id: string) => {
-    abortRefs.current[id]?.abort();
+    cancelModelDownload(id);
   }, []);
 
   // ---------------------------------------------------------------------------
@@ -431,13 +415,16 @@ export default function ModelsScreen() {
           <AppText tone={statusTone(derivedState)} variant="sm">{statusLabel(derivedState)}</AppText>
         </View>
 
-        {/* Progress bar */}
+        {/* Progress bar — reads from model store so it survives screen remounts */}
         {isDownloading && (
           <View style={[styles.progressTrack, { backgroundColor: roles.border }]}>
             <View
               style={[
                 styles.progressFill,
-                { backgroundColor: roles.accent, width: `${Math.round(state.progress * 100)}%` },
+                {
+                  backgroundColor: roles.accent,
+                  width: `${Math.round((modelRecords[entry.id]?.progress ?? 0) * 100)}%`,
+                },
               ]}
             />
           </View>

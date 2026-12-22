@@ -7,8 +7,8 @@ Source: 3-minute screen recording on POCO F7, 2026-12-22.
 
 | Task | Scope | Status | Commit |
 |------|-------|--------|--------|
-| T01 | Model store + file-existence fix + rescue + all screens | ⏳ in progress | — |
-| T02 | Download survival + resume + UI | — | — |
+| T01 | Model store + file-existence fix + rescue + all screens | ✅ done | ad3a8cf |
+| T02 | Download survival + resume + UI | ✅ done | — |
 | T03 | Ask improvements | — | — |
 | T04 | Listen audio (react-native-audio-api) | — | — |
 | T05 | Quiz/Drill end-to-end | — | — |
@@ -38,6 +38,19 @@ raw Android paths (e.g. `/storage/emulated/0/react-native-executorch/...`) becau
 `expo-file-system`'s `NativeFileSystemFile` constructor expects `file:///` URIs, not bare
 POSIX paths. Fix: prefix raw paths with `file://` before constructing `FSFile`.
 
+## Bugs addressed by T02
+
+| Bug | Description |
+|-----|-------------|
+| B06 | Download cancelled when user navigates away from Settings › Models (cleanup aborted AbortControllers on unmount) |
+| B07 | Progress bar shows 0% on return to Models screen during an active download (rowStates was local React state, reset on unmount) |
+| B08 | React warning "Can't perform state update on unmounted component" in download catch handler |
+
+**Root cause (B06–B08):** Download AbortControllers were stored in a component `useRef`, and the cleanup `useEffect` aborted all active downloads on unmount. Download progress lived only in `rowStates` (local React state), which reset on remount.
+
+**Fix:** New singleton `src/ai/downloadManager.ts` owns the AbortControllers at module level; downloads survive navigation. Progress is forwarded exclusively through `modelStore`. Progress bar now reads `modelRecords[id].progress`. Failed-state Alert is triggered by a `useEffect` watching `modelRecords` for status transitions.
+
 ## Log
 
-- 2026-12-22 · T01 started (FIX-03.md created, investigation complete)
+- 2026-12-22 · T02 done
+- 2026-12-22 · T01 done (commit ad3a8cf)
