@@ -17,7 +17,7 @@ Source: 3-minute screen recording on POCO F7, 2026-12-22.
 | T08 | Review today date IST fix | ✅ done | — |
 | T09 | STAR edit keyboard avoidance | ✅ done | — |
 | T10 | ask.tsx remaining encoding artifacts | ✅ done | — |
-| T11 | — | — | — |
+| T11 | Heatmap IST date keys | ✅ done | — |
 | T12 | — | — | — |
 | T13 | — | — | — |
 | T14 | — | — | — |
@@ -146,8 +146,22 @@ POSIX paths. Fix: prefix raw paths with `file://` before constructing `FSFile`.
 
 **Fix (B23):** Replaced all three garbled sequences with their correct Unicode characters. Architecture gate test `app/__tests__/t10ask.test.ts` asserts the correct code points are present.
 
+## Bugs addressed by T11
+
+| Bug | Description |
+|-----|-------------|
+| B24 | Heatmap: day key strings generated as UTC dates (`toISOString().slice(0,10)`) but `activityRepo.heatmap` keys data by IST date — today's heatmap cell shows empty during the midnight-IST to 5:30 AM IST window |
+| B25 | Heatmap: `dowOffset` variable computed (`getUTCDay()`) but never used — caused a lint warning |
+
+**Root cause (B24):** `src/ui/Heatmap.tsx` generated day keys by calling `.toISOString().slice(0, 10)` on each UTC `Date`. Activity data is stored and retrieved by IST date strings (via `toISTDate` from `src/review/streak`). During the 5.5-hour window between midnight IST and 5:30 AM IST, the UTC date lags one day behind, so the heatmap looked up the wrong key and showed today's cell as empty even after studying.
+
+**Fix (B24):** Shift each `Date` by `+19800000 ms` (+05:30) before slicing: `new Date(d.getTime() + 19800000).toISOString().slice(0, 10)`. This matches the IST key format used by `activityRepo.heatmap`.
+
+**Fix (B25):** Removed the dead `dowOffset` variable. The column layout already works without it (array slicing into 7-day columns).
+
 ## Log
 
+- 2026-12-22 · T11 done
 - 2026-12-22 · T10 done
 - 2026-12-22 · T09 done
 - 2026-12-22 · T08 done

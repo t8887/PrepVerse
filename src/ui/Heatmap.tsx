@@ -30,16 +30,15 @@ export function Heatmap({
 }) {
   const { roles } = useTheme();
 
-  // Compute the day array: `weeks * 7` days ending today (or the last full column)
+  // Compute the day array: `weeks * 7` days ending today.
+  // Keys must match the IST dates used by activityRepo.heatmap (+05:30 = +19800000 ms).
   const today = new Date();
-  // Advance to the end of the current ISO week (Sunday)
-  const dowOffset = today.getUTCDay(); // 0=Sun … 6=Sat; we want column end on Sat
-  // Snap so the last column's last day is today's Saturday or today itself
   const totalDays = weeks * 7;
   const days: string[] = [];
   for (let i = totalDays - 1; i >= 0; i--) {
     const d = new Date(today.getTime() - i * 86_400_000);
-    days.push(d.toISOString().slice(0, 10));
+    // Shift to IST before slicing so the date string matches activityRepo keys.
+    days.push(new Date(d.getTime() + 19800000).toISOString().slice(0, 10));
   }
 
   // Split into columns of 7 (each column = one week)
