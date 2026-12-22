@@ -20,8 +20,8 @@ Source: 3-minute screen recording on POCO F7, 2026-12-22.
 | T11 | Heatmap IST date keys | ✅ done | — |
 | T12 | IST date fixes: countToday SQL, backup filename, heatmap cutoff | ✅ done | — |
 | T13 | Raw fontSize values → token references | ✅ done | — |
-| T14 | — | — | — |
-| T15 | — | — | — |
+| T14 | Regression pass | ✅ done (automated) · ⛔ phone blocked | — |
+| T15 | Audit unshown screens | ✅ done (code audit) · ⛔ phone blocked | — |
 
 ## Bugs addressed by T01
 
@@ -191,8 +191,36 @@ POSIX paths. Fix: prefix raw paths with `file://` before constructing `FSFile`.
 
 **Fix:** Added `fontSize.xl = 20` to `src/theme/tokens.ts`. Replaced all 7 raw values with their token references. Architecture gate tests in `app/__tests__/t13tokens.test.ts` assert no raw numeric fontSize remains in any of the 5 affected files.
 
+## T14 — Regression pass
+
+Automated checks (typecheck, lint, test, check:tokens): all pass — 1035 tests, 0 typecheck errors, 6 pre-existing lint warnings, check:tokens ok.
+
+Phone regression pass (release build, force-stop, Dark + Light): **blocked — no device connected**. Checks to run when POCO F7 is reconnected:
+- Force-stop → relaunch → all models show Ready
+- Ask, Quiz, Listen, Drill each complete one real run
+- Download survives leaving and returns to correct %
+- No content under status bar / gesture bar / keyboard in Dark + Light
+- Every route uses ScreenHeader (no hand-made back controls)
+
+## T15 — Audit of unshown screens
+
+Code audit completed 2026-12-22 for: Search + By meaning, Inbox (bookmarks), Mission paths, STAR list, Backup export/import, Mermaid rendering, widget private-filter.
+
+Findings from code audit:
+- **Search:** clean — tokens correct, private filtering via SQL, no crashes
+- **Inbox:** clean — `is_private` not applicable (user's own starred text); File API uses `Paths.cache` correctly
+- **Mission paths:** clean — MMKV skip storage, tokens correct
+- **STAR list (index.tsx):** clean — useFocusEffect reloads on focus
+- **Backup export/import:** clean — `toISTDate` applied, `parseBackup`/`importBackup` present
+- **Mermaid:** `hasMermaid` flag correctly conditional-loads `mermaid.min.js` in template
+- **Widget:** `widgetRepo.nextDuePublicCard` SQL filters `is_private = 0` on both card and file — correct
+
+Phone-based visual audit: **blocked — no device connected**. Screens to open when device is reconnected: Search, By meaning toggle, Gaps, Find in note, highlights, bookmarks list, backlinks, interview-tomorrow pack, weak-spot mode, mission paths, widget, reminder firing, backup export → import, onboarding (emulator), font scale 1.3.
+
 ## Log
 
+- 2026-12-22 · T15 done (code audit; phone tests blocked)
+- 2026-12-22 · T14 done (automated checks; phone tests blocked)
 - 2026-12-22 · T13 done
 - 2026-12-22 · T12 done
 - 2026-12-22 · T11 done

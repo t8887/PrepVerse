@@ -2,6 +2,8 @@
 
 ## FIX-03 Log
 
+- 2026-12-22 · FIX-03-T15 · Audit unshown screens (code audit: Search, Inbox, Mission, STAR list, Backup, Mermaid, widget private-filter — all clean; phone visual audit blocked: no device); 1035 tests pass
+- 2026-12-22 · FIX-03-T14 · Regression pass (typecheck 0 errors, lint 6 pre-existing warnings, 1035 tests pass, check:tokens ok; phone release-build checks blocked: no device — connect POCO F7 to run adb force-stop + Dark/Light check)
 - 2026-12-22 · FIX-03-T13 · Raw fontSize token violations fixed (B29–B35: 7 raw numeric fontSize values across settings/index, onboarding, drill/[cardId], settings/backup, star/[storyId], pack/[...path]; added fontSize.xl=20 token for pack timer — D-105; 8 new architecture gate tests); typecheck 0 errors, lint 6 warnings (pre-existing), 1035 tests pass, check:tokens ok · ON-DEVICE ACCEPTANCE: Both themes — verify pack timer, checkmark, STAR input, backup input, settings tag, onboarding label, drill gap hint all render at correct sizes
 - 2026-12-22 · FIX-03-T12 · IST date fixes: countToday SQL +330 min (B26), backup filename (B27), heatmap cutoff (B28); 1027 tests pass
 - 2026-12-22 · FIX-03-T11 · Heatmap IST date keys (B24: Heatmap generated day keys as UTC dates — activityRepo.heatmap keys by IST date — today's cell showed empty midnight-IST to 5:30AM-IST; fixed by shifting +19800000 ms before slice; B25: removed unused dowOffset variable; 3 new tests); typecheck 0 errors, lint 6 warnings (1 fewer), 1024 tests pass, check:tokens ok · ON-DEVICE ACCEPTANCE: Today screen heatmap — study a card just after midnight IST, verify today's cell is filled in (not empty) on the heatmap
