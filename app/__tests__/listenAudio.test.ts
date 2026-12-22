@@ -41,14 +41,16 @@ describe('FIX-03 T04: Listen screen react-native-audio-api migration', () => {
       expect(src).toMatch(/copyToChannel/);
     });
 
-    it('uses context.suspend for pause', () => {
+    it('uses Speech.stop for pause (Android has no suspend)', () => {
       const src = readSrc('app/listen/[...path].tsx');
-      expect(src).toMatch(/\.suspend\(/);
+      // T08: standard voice pause uses Speech.stop(); Kokoro pause aborts synthesis
+      expect(src).toMatch(/Speech\.stop\(/);
     });
 
-    it('uses context.resume for resuming playback', () => {
+    it('resumes by restarting playback (Android has no seek)', () => {
       const src = readSrc('app/listen/[...path].tsx');
-      expect(src).toMatch(/\.resume\(/);
+      // T08: resume replays from start; for standard that means Speech.speak()
+      expect(src).toMatch(/Speech\.speak\(/);
     });
 
     it('uses context.close for cleanup', () => {

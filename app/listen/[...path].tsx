@@ -1,6 +1,6 @@
 /* eslint-disable react-hooks/set-state-in-effect -- async loadSection calls setState only after awaits */
-/* eslint-disable no-await-in-loop -- streaming synthesis loop */
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import * as Speech from 'expo-speech';
 import { AudioContext } from 'react-native-audio-api';
 import type { AudioBufferSourceNode } from 'react-native-audio-api';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -18,9 +18,9 @@ import { sectionsRepo } from '../../src/db/repositories/sections';
 import { useDbState } from '../../src/db/DbProvider';
 import { loadTts } from '../../src/ai/KokoroTts';
 import type { TtsHandle } from '../../src/ai/KokoroTts';
-import { markdownToSpeech } from '../../src/practice/tts';
+import { buildSpeakable, splitToSentences } from '../../src/practice/speakable';
 import { pathFromParams } from '../../src/reader/readerUtils';
-import { duration, fontSize, radius, space, touchTarget } from '../../src/theme/tokens';
+import { fontSize, radius, space, touchTarget } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
 import { AppText, Button, ErrorState } from '../../src/ui';
 import { IconButton } from '../../src/ui/IconButton';
@@ -33,18 +33,21 @@ type Phase =
   | 'no-tts'
   | 'preparing'
   | 'ready'
-  | 'synthesizing'
   | 'playing'
   | 'paused'
+  | 'buffering'
   | 'finished'
   | 'error';
 
-const VOICES = ['af_heart', 'af_river', 'af_sarah', 'am_adam', 'am_michael', 'am_santa'] as const;
-type Voice = (typeof VOICES)[number];
-const DEFAULT_VOICE: Voice = 'af_heart';
+/** Voice mode: standard uses Android TTS (expo-speech); natural uses Kokoro. */
+type VoiceMode = 'standard' | 'natural';
+
+const KOKORO_VOICES = ['af_heart', 'af_river', 'af_sarah', 'am_adam', 'am_michael', 'am_santa'] as const;
+type KokoroVoice = (typeof KOKORO_VOICES)[number];
+const DEFAULT_KOKORO_VOICE: KokoroVoice = 'af_heart';
 
 /** Human-readable label for each Kokoro voice id. */
-const VOICE_LABELS: Record<Voice, string> = {
+const VOICE_LABELS: Record<KokoroVoice, string> = {
   af_heart: 'Heart · US female',
   af_river: 'River · US female',
   af_sarah: 'Sarah · US female',
@@ -61,43 +64,16 @@ const PROGRESS_INTERVAL_MS = 200;
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
 
-/** Split speech text into an array of sentence strings. */
-function splitSentences(text: string): string[] {
-  const raw = text
-    .split(/(?<=[.!?])\s+/)
-    .flatMap(s => s.split(/\n{2,}/))
-    .map(s => s.trim())
-    .filter(Boolean);
-  return raw.length > 0 ? raw : [text];
-}
-
-/** Format seconds as m:ss */
 function formatTime(secs: number): string {
   const m = Math.floor(secs / 60);
   const s = Math.floor(secs % 60);
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
-async function collectChunks(gen: AsyncGenerator<Float32Array>): Promise<Float32Array> {
-  const parts: Float32Array[] = [];
-  for await (const chunk of gen) {
-    parts.push(chunk);
-  }
-  if (parts.length === 0) return new Float32Array(0);
-  if (parts.length === 1) return parts[0]!;
-  const totalLen = parts.reduce((n, p) => n + p.length, 0);
-  const merged = new Float32Array(totalLen);
-  let offset = 0;
-  for (const p of parts) {
-    merged.set(p, offset);
-    offset += p.length;
-  }
-  return merged;
-}
-
 // ─── screen ──────────────────────────────────────────────────────────────────
 
-/** Listen screen: TTS reads a note section aloud with scrollable text, sentence highlighting, and playback controls. */
+/** Listen screen: TTS reads a note section aloud. Standard voice (Android TTS) starts instantly;
+ *  natural voice (Kokoro) streams chunks for lower latency. */
 export default function ListenScreen() {
   const { roles } = useTheme();
   const router = useRouter();
@@ -116,9 +92,9 @@ export default function ListenScreen() {
   const [phase, setPhase] = useState<Phase>('loading');
   const [errorMsg, setErrorMsg] = useState('');
   const [sentences, setSentences] = useState<string[]>([]);
-  const [voice, setVoice] = useState<Voice>(DEFAULT_VOICE);
+  const [voiceMode, setVoiceMode] = useState<VoiceMode>('standard');
+  const [kokoroVoice, setKokoroVoice] = useState<KokoroVoice>(DEFAULT_KOKORO_VOICE);
   const [speed, setSpeed] = useState<Speed>(1.0);
-  const [pcmReady, setPcmReady] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [totalDuration, setTotalDuration] = useState(0);
   const [currentSentence, setCurrentSentence] = useState(-1);
@@ -130,13 +106,15 @@ export default function ListenScreen() {
 
   const ttsRef = useRef<TtsHandle | null>(null);
   const synthAbortRef = useRef<boolean>(false);
-  const pcmDataRef = useRef<Float32Array | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
-  const sourceNodeRef = useRef<AudioBufferSourceNode | null>(null);
+  const scheduledEndRef = useRef<number>(0);
+  const sourceNodesRef = useRef<AudioBufferSourceNode[]>([]);
   const progressTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const playStartTimeRef = useRef<number>(0);
+  const playStartWallRef = useRef<number>(0);
   const sentencesRef = useRef<string[]>([]);
   const totalDurationRef = useRef<number>(0);
+  const fullTextRef = useRef<string>('');
+
   // ── load section and siblings ───────────────────────────────────────────────
 
   useEffect(() => {
@@ -144,12 +122,9 @@ export default function ListenScreen() {
     const db = dbState.db;
     let cancelled = false;
     setPhase('loading');
-    setPcmReady(false);
-    pcmDataRef.current = null;
 
     (async () => {
       try {
-        // Sibling sections for prev/next navigation.
         const allSections = await sectionsRepo.listForPath(db, path);
         const idx = allSections.findIndex(s => s.anchor === anchor);
         if (!cancelled) {
@@ -161,18 +136,12 @@ export default function ListenScreen() {
 
         const raw = await chunksRepo.textForSection(db, path, anchor);
         if (cancelled) return;
-        const speechText = markdownToSpeech(raw);
-        const sents = splitSentences(speechText);
+        const speakText = buildSpeakable(raw);
+        const sents = splitToSentences(speakText);
         setSentences(sents);
         sentencesRef.current = sents;
-
-        setPhase('preparing');
-        try {
-          ttsRef.current = await loadTts();
-          if (!cancelled) setPhase('ready');
-        } catch {
-          if (!cancelled) setPhase('no-tts');
-        }
+        fullTextRef.current = speakText;
+        setPhase('ready');
       } catch (e) {
         if (!cancelled) {
           setErrorMsg(e instanceof Error ? e.message : String(e));
@@ -184,10 +153,7 @@ export default function ListenScreen() {
     return () => {
       cancelled = true;
       synthAbortRef.current = true;
-      stopAudio();
-      clearProgressTimer();
-      ttsRef.current?.dispose();
-      ttsRef.current = null;
+      stopAll();
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, anchor, dbState.status]);
@@ -203,123 +169,217 @@ export default function ListenScreen() {
 
   function startProgressTimer(dur: number) {
     clearProgressTimer();
-    playStartTimeRef.current = Date.now();
+    playStartWallRef.current = Date.now();
     progressTimerRef.current = setInterval(() => {
-      const e = (Date.now() - playStartTimeRef.current) / 1000;
+      const e = (Date.now() - playStartWallRef.current) / 1000;
       const clamped = Math.min(e, dur);
       setElapsed(clamped);
-      // Estimate current sentence from playback position.
       const sentCount = sentencesRef.current.length;
       if (sentCount > 0 && dur > 0) {
-        const sentIdx = Math.min(Math.floor((clamped / dur) * sentCount), sentCount - 1);
-        setCurrentSentence(sentIdx);
+        setCurrentSentence(Math.min(Math.floor((clamped / dur) * sentCount), sentCount - 1));
       }
     }, PROGRESS_INTERVAL_MS);
   }
 
-  function stopAudio() {
+  function stopKokoro() {
     clearProgressTimer();
-    if (sourceNodeRef.current) {
-      try { sourceNodeRef.current.stop(); } catch { /* already stopped */ }
-      sourceNodeRef.current = null;
+    synthAbortRef.current = true;
+    ttsRef.current?.stop();
+    for (const node of sourceNodesRef.current) {
+      try { node.stop(); } catch { /* already stopped */ }
     }
+    sourceNodesRef.current = [];
     if (audioCtxRef.current) {
       void audioCtxRef.current.close();
       audioCtxRef.current = null;
     }
+    scheduledEndRef.current = 0;
   }
 
-  function startPlayback(pcm: Float32Array) {
-    stopAudio();
-    const dur = pcm.length / TTS_SAMPLE_RATE;
-    totalDurationRef.current = dur;
-    setTotalDuration(dur);
+  function stopAll() {
+    stopKokoro();
+    void Speech.stop();
+  }
+
+  // ── standard voice (expo-speech) ────────────────────────────────────────────
+
+  function playStandard(text: string) {
+    void Speech.stop();
+    clearProgressTimer();
     setElapsed(0);
+    setCurrentSentence(0);
+    // Estimate duration: ~130 words/min at speed 1.0
+    const wordCount = text.split(/\s+/).length;
+    const estDur = (wordCount / (130 * speed)) * 60;
+    totalDurationRef.current = estDur;
+    setTotalDuration(estDur);
+    startProgressTimer(estDur);
+
+    Speech.speak(text, {
+      rate: speed,
+      onStart: () => {
+        if (!synthAbortRef.current) setPhase('playing');
+      },
+      onDone: () => {
+        clearProgressTimer();
+        setElapsed(estDur);
+        setCurrentSentence(-1);
+        setPhase('finished');
+      },
+      onError: (err) => {
+        clearProgressTimer();
+        setErrorMsg(err.message);
+        setPhase('error');
+      },
+      onBoundary: (ev: { charIndex: number }) => {
+        const charPos = ev.charIndex;
+        let charCount = 0;
+        const sents = sentencesRef.current;
+        for (let i = 0; i < sents.length; i++) {
+          charCount += (sents[i]?.length ?? 0) + 1;
+          if (charPos < charCount) {
+            setCurrentSentence(i);
+            break;
+          }
+        }
+      },
+    });
+  }
+
+  // ── natural voice (Kokoro streaming) ────────────────────────────────────────
+
+  async function loadKokoro(): Promise<boolean> {
+    if (ttsRef.current) return true;
+    setPhase('preparing');
+    try {
+      ttsRef.current = await loadTts();
+      return true;
+    } catch {
+      setPhase('no-tts');
+      return false;
+    }
+  }
+
+  async function playNatural(text: string) {
+    const loaded = await loadKokoro();
+    if (!loaded || synthAbortRef.current) return;
+
+    setPhase('buffering');
+    synthAbortRef.current = false;
 
     const ctx = new AudioContext();
     audioCtxRef.current = ctx;
-    const buffer = ctx.createBuffer(1, pcm.length, TTS_SAMPLE_RATE);
-    buffer.copyToChannel(pcm as Float32Array<ArrayBuffer>, 0);
-    const source = ctx.createBufferSource();
-    source.buffer = buffer;
-    source.connect(ctx.destination);
-    source.onended = () => {
-      clearProgressTimer();
-      setElapsed(dur);
-      setCurrentSentence(-1);
-      setPhase('finished');
-    };
-    source.start(0);
-    sourceNodeRef.current = source;
-    startProgressTimer(dur);
-  }
+    scheduledEndRef.current = ctx.currentTime + 0.05;
+    sourceNodesRef.current = [];
 
-  // ── synthesize and play ─────────────────────────────────────────────────────
-
-  const handlePlay = useCallback(async () => {
-    if (!ttsRef.current || sentences.length === 0) return;
-    setPhase('synthesizing');
-    synthAbortRef.current = false;
+    let totalSamples = 0;
+    let firstChunkPlayed = false;
 
     try {
-      const gen = ttsRef.current.synthesize(sentences.join(' '), voice, speed);
-      const pcm = await collectChunks(gen);
-      if (synthAbortRef.current) return;
+      const gen = ttsRef.current!.synthesize(text, kokoroVoice, speed);
+      for await (const chunk of gen) {
+        if (synthAbortRef.current) break;
 
-      pcmDataRef.current = pcm;
-      setPcmReady(true);
-      startPlayback(pcm);
-      setPhase('playing');
+        totalSamples += chunk.length;
+        const chunkDur = chunk.length / TTS_SAMPLE_RATE;
+
+        const buffer = ctx.createBuffer(1, chunk.length, TTS_SAMPLE_RATE);
+        buffer.copyToChannel(chunk as Float32Array<ArrayBuffer>, 0);
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        source.connect(ctx.destination);
+        source.start(scheduledEndRef.current);
+        scheduledEndRef.current += chunkDur;
+        sourceNodesRef.current.push(source);
+
+        if (!firstChunkPlayed) {
+          firstChunkPlayed = true;
+          setPhase('playing');
+          startProgressTimer(300); // placeholder; corrected after all chunks
+        }
+
+        const bufferAhead = scheduledEndRef.current - ctx.currentTime;
+        if (bufferAhead < chunkDur * 0.5) {
+          setPhase('buffering');
+        } else if (phase !== 'playing') {
+          setPhase('playing');
+        }
+      }
+
+      if (!synthAbortRef.current) {
+        const finalDur = totalSamples / TTS_SAMPLE_RATE;
+        totalDurationRef.current = finalDur;
+        setTotalDuration(finalDur);
+        clearProgressTimer();
+        startProgressTimer(finalDur);
+
+        const lastNode = sourceNodesRef.current[sourceNodesRef.current.length - 1];
+        if (lastNode) {
+          lastNode.onended = () => {
+            clearProgressTimer();
+            setElapsed(finalDur);
+            setCurrentSentence(-1);
+            setPhase('finished');
+          };
+        }
+      }
     } catch (e) {
       if (!synthAbortRef.current) {
         setErrorMsg(e instanceof Error ? e.message : String(e));
         setPhase('error');
       }
     }
+  }
+
+  // ── play / pause / resume ────────────────────────────────────────────────────
+
+  const handlePlay = useCallback(() => {
+    synthAbortRef.current = false;
+    const text = fullTextRef.current;
+    if (voiceMode === 'standard') {
+      playStandard(text);
+    } else {
+      void playNatural(text);
+    }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sentences, speed, voice]);
+  }, [voiceMode, kokoroVoice, speed]);
 
   const handlePause = useCallback(() => {
-    if (phase === 'playing') {
-      void audioCtxRef.current?.suspend();
-      clearProgressTimer();
-      setPhase('paused');
-    } else if (phase === 'synthesizing') {
+    // Android: expo-speech has no pause; Kokoro: abort synthesis
+    clearProgressTimer();
+    if (voiceMode === 'standard') {
+      void Speech.stop();
+    } else {
       synthAbortRef.current = true;
       ttsRef.current?.stop();
-      setPhase('ready');
     }
-  }, [phase]);
+    setPhase('paused');
+  }, [voiceMode]);
 
   const handleResume = useCallback(() => {
-    if (phase === 'paused') {
-      void audioCtxRef.current?.resume();
-      startProgressTimer(totalDurationRef.current);
-      setPhase('playing');
-    } else if (pcmReady && pcmDataRef.current) {
-      startPlayback(pcmDataRef.current);
-      setPhase('playing');
+    // Resume from start (Android has no seek)
+    synthAbortRef.current = false;
+    setElapsed(0);
+    setCurrentSentence(0);
+    const text = fullTextRef.current;
+    if (voiceMode === 'standard') {
+      playStandard(text);
     } else {
-      void handlePlay();
+      void playNatural(text);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, pcmReady, handlePlay]);
+  }, [voiceMode, kokoroVoice, speed]);
 
   const handlePlayAgain = useCallback(() => {
+    stopAll();
     setElapsed(0);
     setCurrentSentence(-1);
-    if (pcmReady && pcmDataRef.current) {
-      startPlayback(pcmDataRef.current);
-      setPhase('playing');
-    } else {
-      void handlePlay();
-    }
+    handlePlay();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pcmReady, handlePlay]);
+  }, [handlePlay]);
 
-  /** Navigate to a sibling section. */
   const goToSection = useCallback((targetAnchor: string, targetHeading: string) => {
-    stopAudio();
+    stopAll();
     router.replace({
       pathname: '/listen/[...path]',
       params: { path: path.split('/'), anchor: targetAnchor, heading: targetHeading },
@@ -327,25 +387,41 @@ export default function ListenScreen() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path]);
 
-  /** Invalidate cached PCM when speed or voice changes. */
   const handleSpeedChange = useCallback((newSpeed: Speed) => {
     setSpeed(newSpeed);
-    setPcmReady(false);
-    pcmDataRef.current = null;
-    stopAudio();
-    if (phase === 'playing' || phase === 'paused') setPhase('ready');
+    stopAll();
+    if (phase === 'playing' || phase === 'paused' || phase === 'buffering') setPhase('ready');
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
 
-  const handleVoiceChange = useCallback((newVoice: Voice) => {
-    setVoice(newVoice);
-    setShowVoiceSheet(false);
-    setPcmReady(false);
-    pcmDataRef.current = null;
-    stopAudio();
-    if (phase === 'playing' || phase === 'paused') setPhase('ready');
+  const handleVoiceModeChange = useCallback((mode: VoiceMode) => {
+    setVoiceMode(mode);
+    stopAll();
+    if (mode === 'natural' && !ttsRef.current) {
+      loadKokoro().catch(() => { /* handled inside */ });
+    }
+    if (phase === 'playing' || phase === 'paused' || phase === 'buffering') setPhase('ready');
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
+
+  const handleKokoroVoiceChange = useCallback((v: KokoroVoice) => {
+    setKokoroVoice(v);
+    setShowVoiceSheet(false);
+    stopAll();
+    if (phase === 'playing' || phase === 'paused' || phase === 'buffering') setPhase('ready');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
+
+  // ── cleanup on unmount ───────────────────────────────────────────────────────
+
+  useEffect(() => {
+    return () => {
+      stopAll();
+      ttsRef.current?.dispose();
+      ttsRef.current = null;
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // ── render ──────────────────────────────────────────────────────────────────
 
@@ -360,12 +436,16 @@ export default function ListenScreen() {
     );
   }
 
-  const isLoading = phase === 'loading' || phase === 'preparing';
-  const isSynth = phase === 'synthesizing';
-  const isPlaying = phase === 'playing';
+  const isLoading = phase === 'loading';
+  const isPreparing = phase === 'preparing';
+  const isActive = phase === 'playing' || phase === 'buffering';
   const isPaused = phase === 'paused';
   const isFinished = phase === 'finished';
+  const isBuffering = phase === 'buffering';
   const progressRatio = totalDuration > 0 ? Math.min(elapsed / totalDuration, 1) : 0;
+  const voiceLabel = voiceMode === 'standard'
+    ? 'Standard · Android'
+    : VOICE_LABELS[kokoroVoice];
 
   return (
     <View style={[styles.root, { backgroundColor: roles.bg, paddingTop: insets.top }]}>
@@ -384,8 +464,13 @@ export default function ListenScreen() {
       {phase === 'no-tts' ? (
         <View style={[styles.noTtsBox, { backgroundColor: roles.surface }]}>
           <AppText variant="body" tone="soft" style={styles.centreText}>
-            {'Kokoro EN-US TTS model not downloaded.\nDownload it in Settings › Models to use Listen mode.'}
+            {'Natural voice (Kokoro) is not downloaded.\nUse Standard voice or download Kokoro in Settings \u203a Models.'}
           </AppText>
+          <Button
+            label="Use Standard voice"
+            variant="ghost"
+            onPress={() => { setVoiceMode('standard'); setPhase('ready'); }}
+          />
           <Button
             label="Go to Settings"
             variant="ghost"
@@ -398,23 +483,17 @@ export default function ListenScreen() {
           contentContainerStyle={styles.textContent}
           showsVerticalScrollIndicator
         >
-          {isLoading && (
+          {(isLoading || isPreparing) && (
             <View style={styles.preparingRow}>
               <ActivityIndicator color={String(roles.accent)} />
               <AppText variant="body" tone="soft" style={styles.preparingLabel}>
-                Preparing voice…
+                {isLoading ? 'Loading section\u2026' : 'Preparing voice\u2026'}
               </AppText>
             </View>
           )}
-          {!isLoading && sentences.map((sent, i) => (
+          {!isLoading && !isPreparing && sentences.map((sent, i) => (
             <Pressable
               key={i}
-              onPress={() => {
-                // Seek to this sentence: restart with text from this sentence onwards.
-                if (phase === 'playing' || phase === 'paused' || phase === 'ready') {
-                  setCurrentSentence(i);
-                }
-              }}
               style={[
                 styles.sentenceRow,
                 i === currentSentence && { backgroundColor: roles.accentTint },
@@ -422,9 +501,7 @@ export default function ListenScreen() {
             >
               <AppText
                 variant="body"
-                style={[
-                  { color: i === currentSentence ? roles.accent : roles.text },
-                ]}
+                style={[{ color: i === currentSentence ? roles.accent : roles.text }]}
               >
                 {sent}
               </AppText>
@@ -481,13 +558,13 @@ export default function ListenScreen() {
               >
                 <Ionicons name="play" size={32} color={String(roles.onAccent)} />
               </Pressable>
-            ) : isPlaying || isSynth ? (
+            ) : isActive ? (
               <Pressable
                 onPress={handlePause}
                 style={[styles.playBtnLarge, { backgroundColor: roles.accent }]}
-                accessibilityLabel="Pause"
+                accessibilityLabel={isBuffering ? 'Buffering' : 'Pause'}
               >
-                {isSynth
+                {isBuffering
                   ? <ActivityIndicator color={String(roles.onAccent)} />
                   : <Ionicons name="pause" size={32} color={String(roles.onAccent)} />}
               </Pressable>
@@ -496,12 +573,16 @@ export default function ListenScreen() {
                 onPress={isPaused ? handleResume : handlePlay}
                 style={[
                   styles.playBtnLarge,
-                  { backgroundColor: isLoading ? roles.border : roles.accent },
+                  { backgroundColor: (isLoading || isPreparing) ? roles.border : roles.accent },
                 ]}
                 accessibilityLabel={isPaused ? 'Resume' : 'Play'}
-                disabled={isLoading}
+                disabled={isLoading || isPreparing}
               >
-                <Ionicons name="play" size={32} color={String(isLoading ? roles.textMuted : roles.onAccent)} />
+                <Ionicons
+                  name="play"
+                  size={32}
+                  color={String((isLoading || isPreparing) ? roles.textMuted : roles.onAccent)}
+                />
               </Pressable>
             )}
 
@@ -514,7 +595,7 @@ export default function ListenScreen() {
             </Pressable>
           </View>
 
-          {/* Row 2b: Finished sub-row */}
+          {/* Finished sub-row */}
           {isFinished && nextAnchor && (
             <View style={styles.finishedRow}>
               <Button
@@ -538,13 +619,13 @@ export default function ListenScreen() {
                     borderRadius: radius.pill,
                   },
                 ]}
-                accessibilityLabel={`Speed ${s}×`}
+                accessibilityLabel={`Speed ${s}\u00d7`}
               >
                 <AppText
                   variant="label"
                   style={{ color: s === speed ? roles.onAccent : roles.text }}
                 >
-                  {`${s}×`}
+                  {`${s}\u00d7`}
                 </AppText>
               </Pressable>
             ))}
@@ -554,7 +635,7 @@ export default function ListenScreen() {
               accessibilityLabel="Choose voice"
             >
               <AppText variant="label" tone="soft" numberOfLines={1} style={styles.voiceBtnText}>
-                {VOICE_LABELS[voice]}
+                {voiceLabel}
               </AppText>
               <Ionicons name="chevron-up" size={14} color={String(roles.textSoft)} />
             </Pressable>
@@ -574,21 +655,48 @@ export default function ListenScreen() {
           <AppText variant="title" style={[styles.sheetTitle, { color: roles.text }]}>
             Choose voice
           </AppText>
-          {VOICES.map(v => (
+
+          <Pressable
+            onPress={() => { handleVoiceModeChange('standard'); setShowVoiceSheet(false); }}
+            style={[
+              styles.voiceRow,
+              voiceMode === 'standard' && { backgroundColor: roles.accentTint },
+            ]}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: voiceMode === 'standard' }}
+          >
+            <View>
+              <AppText variant="body" style={{ color: voiceMode === 'standard' ? roles.accent : roles.text }}>
+                Standard \u00b7 Android
+              </AppText>
+              <AppText variant="label" tone="muted">Starts instantly \u00b7 built-in</AppText>
+            </View>
+            {voiceMode === 'standard' && (
+              <Ionicons name="checkmark" size={20} color={String(roles.accent)} />
+            )}
+          </Pressable>
+
+          <AppText variant="label" tone="muted" style={styles.sectionLabel}>
+            Natural voice (Kokoro \u2014 requires model)
+          </AppText>
+          {KOKORO_VOICES.map(v => (
             <Pressable
               key={v}
-              onPress={() => handleVoiceChange(v)}
+              onPress={() => { handleVoiceModeChange('natural'); handleKokoroVoiceChange(v); }}
               style={[
                 styles.voiceRow,
-                v === voice && { backgroundColor: roles.accentTint },
+                voiceMode === 'natural' && v === kokoroVoice && { backgroundColor: roles.accentTint },
               ]}
               accessibilityRole="radio"
-              accessibilityState={{ checked: v === voice }}
+              accessibilityState={{ checked: voiceMode === 'natural' && v === kokoroVoice }}
             >
-              <AppText variant="body" style={{ color: v === voice ? roles.accent : roles.text }}>
+              <AppText
+                variant="body"
+                style={{ color: voiceMode === 'natural' && v === kokoroVoice ? roles.accent : roles.text }}
+              >
                 {VOICE_LABELS[v]}
               </AppText>
-              {v === voice && (
+              {voiceMode === 'natural' && v === kokoroVoice && (
                 <Ionicons name="checkmark" size={20} color={String(roles.accent)} />
               )}
             </Pressable>
@@ -612,15 +720,9 @@ const styles = StyleSheet.create({
   },
   headerTitle: { flex: 1, textAlign: 'center' },
   headerEnd: { width: touchTarget },
-
-  // Text area
   textScroll: { flex: 1 },
   textContent: { padding: space[5], gap: space[2] },
-  sentenceRow: {
-    paddingVertical: space[2],
-    paddingHorizontal: space[3],
-    borderRadius: radius.sm,
-  },
+  sentenceRow: { paddingVertical: space[2], paddingHorizontal: space[3], borderRadius: radius.sm },
   preparingRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -629,8 +731,6 @@ const styles = StyleSheet.create({
     marginTop: space[8],
   },
   preparingLabel: { fontSize: fontSize.base },
-
-  // No-TTS box
   noTtsBox: {
     flex: 1,
     margin: space[5],
@@ -641,8 +741,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   centreText: { textAlign: 'center', fontSize: fontSize.sm },
-
-  // Control bar
   controlBar: {
     minHeight: 72,
     borderTopWidth: 1,
@@ -650,23 +748,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: space[4],
     gap: space[2],
   },
-
-  // Row 1: progress
-  progressRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space[2],
-  },
+  progressRow: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
   timeLabel: { width: 36, textAlign: 'center' },
-  progressTrack: {
-    flex: 1,
-    height: 4,
-    borderRadius: radius.pill,
-    overflow: 'hidden',
-  },
+  progressTrack: { flex: 1, height: 4, borderRadius: radius.pill, overflow: 'hidden' },
   progressFill: { height: '100%' },
-
-  // Row 2: transport
   transportRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -674,22 +759,9 @@ const styles = StyleSheet.create({
     gap: space[8],
   },
   navBtn: { width: touchTarget, height: touchTarget, alignItems: 'center', justifyContent: 'center' },
-  playBtnLarge: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  playBtnLarge: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
   finishedRow: { alignItems: 'center' },
-
-  // Row 3: settings
-  settingsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: space[2],
-  },
+  settingsRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space[2] },
   speedChip: {
     paddingHorizontal: space[3],
     paddingVertical: space[1],
@@ -707,8 +779,6 @@ const styles = StyleSheet.create({
     maxWidth: 180,
   },
   voiceBtnText: { flex: 1, fontSize: fontSize.sm },
-
-  // Voice sheet
   sheetBackdrop: { flex: 1 },
   voiceSheet: {
     borderTopLeftRadius: radius.lg,
@@ -717,6 +787,7 @@ const styles = StyleSheet.create({
     gap: space[1],
   },
   sheetTitle: { fontSize: fontSize.lead, marginBottom: space[3] },
+  sectionLabel: { marginTop: space[3], marginBottom: space[1], paddingHorizontal: space[3] },
   voiceRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -727,6 +798,3 @@ const styles = StyleSheet.create({
     minHeight: touchTarget,
   },
 });
-
-// suppress unused import warning for `duration` (kept for future animations)
-void duration;
