@@ -21,7 +21,7 @@ Phone not connected - tasks marked `code done · phone pending` until verified o
 | T11 | Better AI use: system prompts, guardrails, speed | code done · phone pending | - |
 | T12 | Comic theme | code done · phone pending | - |
 | T13 | Gamification | code done · phone pending | - |
-| T14 | Regression pass | todo | - |
+| T14 | Regression pass | code done · phone pending | - |
 | T15 | Audit unshown screens | todo | - |
 | T16 | Architecture guide | todo | - |
 
