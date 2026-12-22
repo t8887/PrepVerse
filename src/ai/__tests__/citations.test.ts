@@ -1,4 +1,4 @@
-import { parseCitations, isNotInNotes, lowCoverage } from '../citations';
+import { parseCitations, isNotInNotes, lowCoverage, stripMetaOpeners } from '../citations';
 
 describe('parseCitations', () => {
   it('parses [n] inline citations', () => {
@@ -69,5 +69,47 @@ describe('lowCoverage', () => {
 
   it('returns false for empty text', () => {
     expect(lowCoverage('')).toBe(false);
+  });
+
+  it('returns false when citation at paragraph end covers all sentences', () => {
+    // 2 sentences in one paragraph, citation at end of paragraph — both covered
+    const text = 'First sentence. Second sentence. [1]';
+    expect(lowCoverage(text)).toBe(false);
+  });
+
+  it('returns true when only one of three paragraphs has a citation', () => {
+    const text = 'First para with no citation.\n\nSecond para with no citation.\n\nThird para. [1]';
+    // First para: 1 sentence, 0 cited; second: 1 sentence, 0 cited; third: 1 sentence, 1 cited
+    // 1/3 < 0.5 → true
+    expect(lowCoverage(text)).toBe(true);
+  });
+});
+
+describe('stripMetaOpeners', () => {
+  it('strips "The question asks for..."', () => {
+    const result = stripMetaOpeners('The question asks for an explanation of closures. They capture outer scope. [1]');
+    expect(result).not.toMatch(/^The question asks/i);
+    expect(result).toContain('They capture outer scope');
+  });
+
+  it('strips "Based on the notes..."', () => {
+    const result = stripMetaOpeners('Based on the notes, closures capture outer scope. [1]');
+    expect(result).not.toMatch(/^Based on/i);
+    expect(result).toContain('closures capture outer scope');
+  });
+
+  it('strips "According to the provided notes..."', () => {
+    const result = stripMetaOpeners('According to the provided notes, the event loop has phases. [2]');
+    expect(result).not.toMatch(/^According to/i);
+  });
+
+  it('leaves a normal answer alone', () => {
+    const original = 'Closures capture lexical scope at definition time. [1]';
+    expect(stripMetaOpeners(original)).toBe(original);
+  });
+
+  it('returns original text if stripping would empty the result', () => {
+    const original = 'Based on the notes';
+    expect(stripMetaOpeners(original)).toBeTruthy();
   });
 });

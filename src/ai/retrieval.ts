@@ -324,8 +324,9 @@ export async function retrieve(
 
   const ranked = mergeRrf(lists, ftsQ.terms);
 
-  // Apply budget: at most MAX_NOTES notes, at most MAX_PER_FILE per file
+  // Apply budget: at most MAX_NOTES notes, at most MAX_PER_FILE per file, no duplicate sections
   const fileCounts = new Map<string, number>();
+  const seenAnchors = new Set<string>();
   const picked: ScoredHit[] = [];
   let usedTokens = 0;
 
@@ -333,6 +334,10 @@ export async function retrieve(
     if (picked.length >= MAX_NOTES) break;
     const fileCount = fileCounts.get(hit.path) ?? 0;
     if (fileCount >= MAX_PER_FILE) continue;
+    // Skip duplicate sections (B14 fix): same path + anchor = same content
+    const anchorKey = `${hit.path}#${hit.anchor}`;
+    if (seenAnchors.has(anchorKey)) continue;
+    seenAnchors.add(anchorKey);
 
     // Estimate tokens for this hit
     const estimatedTokens = Math.ceil(wordCount(hit.text) * TOKEN_FACTOR);

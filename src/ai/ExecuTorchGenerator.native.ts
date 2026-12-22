@@ -14,6 +14,7 @@ const IDLE_MS = 5 * 60 * 1000;
 
 let session: LLMSession | null = null;
 let sessionModelId: string | null = null;
+let sessionSystemPrompt: string | null = null;
 let idleTimer: ReturnType<typeof setTimeout> | null = null;
 
 function clearIdleTimer(): void {
@@ -30,6 +31,7 @@ function unloadSession(): void {
   session?.dispose();
   session = null;
   sessionModelId = null;
+  sessionSystemPrompt = null;
 }
 
 // Unload when app goes to background (§10.3).
@@ -37,13 +39,17 @@ AppState.addEventListener('change', (state: AppStateStatus) => {
   if (state !== 'active') unloadSession();
 });
 
-async function ensureSession(): Promise<{ session: LLMSession; modelId: string }> {
+async function ensureSession(
+  systemPrompt: string,
+): Promise<{ session: LLMSession; modelId: string }> {
   const defaultId = useSettings.getState().defaultGenerator;
   const chosenId = useModelStore.getState().pickGeneratorId(defaultId);
   if (!chosenId) throw new Error('No generator downloaded. Download a model in Settings › Models.');
 
-  // Reload if the model changed.
-  if (session && sessionModelId === chosenId) return { session, modelId: chosenId };
+  // Reload if the model or system prompt changed.
+  if (session && sessionModelId === chosenId && sessionSystemPrompt === systemPrompt) {
+    return { session, modelId: chosenId };
+  }
   if (session) unloadSession();
 
   const rawConfig = getExecuTorchConfig(chosenId);
@@ -53,18 +59,25 @@ async function ensureSession(): Promise<{ session: LLMSession; modelId: string }
   const { download } = await import('react-native-executorch');
   const localConfig = await download(rawConfig as Parameters<typeof download>[0]);
 
+  // Pass the system prompt as an initial system message (B12 fix — D-107).
   session = await createLLMChatSession(
     localConfig as Parameters<typeof createLLMChatSession>[0],
-    { generationConfig: { enableThinking: false }, stopRegex: /^NOT_IN_NOTES/ },
+    {
+      generationConfig: { enableThinking: false },
+      stopRegex: /^NOT_IN_NOTES/,
+      initialMessages: [{ role: 'system', content: systemPrompt }],
+    },
     defaultWorkletRuntime,
   );
   sessionModelId = chosenId;
+  sessionSystemPrompt = systemPrompt;
   return { session, modelId: chosenId };
 }
 
 /** Loads the best available generator. Returns name + context budget. */
 export async function loadGenerator(): Promise<Generator> {
-  const { modelId } = await ensureSession();
+  // Use an empty system prompt for initial load; the real prompt is set per request.
+  const { modelId } = await ensureSession('');
   const entry = CATALOG.find(e => e.id === modelId);
   const name = entry?.label ?? modelId;
   return { name, contextTokens: 4096, generate };
@@ -80,7 +93,8 @@ async function generate(
   onToken: (t: string) => void,
   signal?: AbortSignal,
 ): Promise<GenerateResult> {
-  const { session: sess } = await ensureSession();
+  // Ensure session has the correct system prompt (reloads if changed — D-107).
+  const { session: sess } = await ensureSession(req.system);
   sess.reset();
   resetIdleTimer();
 
@@ -98,7 +112,9 @@ async function generate(
   signal?.addEventListener('abort', abortHandler);
 
   try {
-    const message = `${req.system}\n\nQuestion: ${req.user} /no_think`;
+    // Send only the user message; system prompt is in initialMessages (B12 fix).
+    // Qwen3 needs /no_think to suppress chain-of-thought (D-107).
+    const message = `${req.user} /no_think`;
     const result = await sess.sendMessage(message, handleToken, {
       temperature: req.temperature,
       maxNewTokens: req.maxNewTokens,

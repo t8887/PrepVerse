@@ -15,8 +15,8 @@ Phone not connected - tasks marked `code done · phone pending` until verified o
 | T05 | Graph (B11) | code done · phone pending | 86a05ad |
 | T06 | Clean card text (B19, B20, mojibake) | code done · phone pending | 067e8ba |
 | T07 | Listen screen layout (B05) | code done · phone pending | 28e6a81 |
-| T08 | Listen that starts fast (B16, B17, B18) | code done · phone pending | COMMIT_HASH |
-| T09 | Ask and Quiz: correct and faster (B12-B15) | todo | - |
+| T08 | Listen that starts fast (B16, B17, B18) | code done · phone pending | ed576ee |
+| T09 | Ask and Quiz: correct and faster (B12-B15) | code done · phone pending | - |
 | T10 | Notifications you can set and test | todo | - |
 | T11 | Better AI use: system prompts, guardrails, speed | todo | - |
 | T12 | Comic theme | todo | - |
@@ -40,10 +40,10 @@ Phone not connected - tasks marked `code done · phone pending` until verified o
 | B09 | B | T04 | code done · phone pending |
 | B10 | C | T04 | code done · phone pending |
 | B11 | B | T05 | code done · phone pending |
-| B12 | B | T09 | todo |
-| B13 | B | T09 | todo |
-| B14 | B | T09 | todo |
-| B15 | A | T09 | todo |
+| B12 | B | T09 | code done · phone pending |
+| B13 | B | T09 | code done · phone pending |
+| B14 | B | T09 | code done · phone pending |
+| B15 | A | T09 | code done · phone pending |
 | B16 | A | T08 | code done · phone pending |
 | B17 | B | T08 | code done · phone pending |
 | B18 | B | T08 | code done · phone pending |

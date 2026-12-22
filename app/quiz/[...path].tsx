@@ -1,4 +1,3 @@
-/* eslint-disable react-hooks/set-state-in-effect -- async loadSection calls setState only after awaits */
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
@@ -7,8 +6,8 @@ import { chunksRepo } from '../../src/db/repositories/chunks';
 import { useDbState } from '../../src/db/DbProvider';
 import { loadGenerator } from '../../src/ai/ExecuTorchGenerator';
 import type { Generator } from '../../src/ai/ExecuTorchGenerator';
-import { buildQuizPrompt, parseQuizResponse } from '../../src/practice/quiz';
-import type { QuizQuestion, QuizResponse } from '../../src/practice/quiz';
+import { buildQuizPrompt, parseLineQuestions } from '../../src/practice/quiz';
+import type { QuizQuestion } from '../../src/practice/quiz';
 import { fontFamily, radius, space } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
 import { AppText, Button, IconButton } from '../../src/ui';
@@ -21,6 +20,7 @@ type Phase =
   | 'no-generator'
   | 'generating'
   | 'quiz'
+  | 'partial'
   | 'error';
 
 interface AnswerState {
@@ -34,23 +34,24 @@ function pathFromParams(raw: string | string[]): string {
   return Array.isArray(raw) ? raw.join('/') : (raw ?? '');
 }
 
-/** Calls the generator with retry logic per SPEC §12. Returns null only after both attempts fail. */
+/** Returns parsed questions from streaming output; may return fewer than 3 (partial OK). */
 async function generateQuiz(
   gen: Generator,
   sectionText: string,
   sectionLabel: string,
-): Promise<QuizResponse | null> {
+  onPartial: (qs: QuizQuestion[]) => void,
+): Promise<QuizQuestion[]> {
   const req = buildQuizPrompt(sectionText, sectionLabel);
+  let raw = '';
 
-  for (let attempt = 0; attempt < 2; attempt++) {
-    let raw = '';
-    // eslint-disable-next-line no-await-in-loop
-    await gen.generate(req, (t) => { raw += t; });
-    const quiz = parseQuizResponse(raw);
-    if (quiz) return quiz;
-    // First attempt failed — retry once (second iteration)
-  }
-  return null;
+  const onToken = (token: string) => {
+    raw += token;
+    const partial = parseLineQuestions(raw);
+    if (partial.length > 0) onPartial(partial);
+  };
+  await gen.generate(req, onToken);
+
+  return parseLineQuestions(raw);
 }
 
 // ─── Quiz screen ──────────────────────────────────────────────────────────────
@@ -69,7 +70,7 @@ export default function QuizScreen() {
   const dbState = useDbState();
 
   const [phase, setPhase] = useState<Phase>('loading');
-  const [quiz, setQuiz] = useState<QuizResponse | null>(null);
+  const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [answers, setAnswers] = useState<AnswerState[]>([]);
   const [currentQ, setCurrentQ] = useState(0);
   const [errorMsg, setErrorMsg] = useState('');
@@ -102,17 +103,27 @@ export default function QuizScreen() {
         return;
       }
 
-      const result = await generateQuiz(gen, sectionText, sectionLabel);
-      if (!result) {
+      const finalQs = await generateQuiz(gen, sectionText, sectionLabel, (partial) => {
+        setQuestions(partial);
+        setAnswers(partial.map(() => ({ chosen: null })));
+        setCurrentQ(0);
+        setPhase('quiz');
+      });
+
+      if (finalQs.length === 0) {
         setErrorMsg('Could not generate valid quiz questions. Try a different section.');
         setPhase('error');
         return;
       }
 
-      setQuiz(result);
-      setAnswers(result.questions.map(() => ({ chosen: null })));
+      setQuestions(finalQs);
+      setAnswers(finalQs.map(() => ({ chosen: null })));
       setCurrentQ(0);
-      setPhase('quiz');
+      if (finalQs.length < 3) {
+        setPhase('partial');
+      } else {
+        setPhase('quiz');
+      }
     })();
   }, [path, anchor, heading, dbState]);
 
@@ -125,10 +136,10 @@ export default function QuizScreen() {
   }
 
   function next() {
-    if (quiz && currentQ < quiz.questions.length - 1) {
+    if (currentQ < questions.length - 1) {
       setCurrentQ((q) => q + 1);
     } else {
-      setCurrentQ(quiz ? quiz.questions.length : 0); // go to summary
+      setCurrentQ(questions.length); // go to summary
     }
   }
 
@@ -139,12 +150,10 @@ export default function QuizScreen() {
 
   const headerTitle = heading ?? 'Quiz';
   const currentAnswer = answers[currentQ];
-  const q: QuizQuestion | undefined = quiz?.questions[currentQ];
-  const isDone = quiz ? currentQ >= quiz.questions.length : false;
+  const q: QuizQuestion | undefined = questions[currentQ];
+  const isDone = currentQ >= questions.length && questions.length > 0;
 
-  const score = quiz
-    ? quiz.questions.filter((qq, i) => answers[i]?.chosen === qq.answer).length
-    : 0;
+  const score = questions.filter((qq, i) => answers[i]?.chosen === qq.answer).length;
 
   return (
     <ScrollView
@@ -199,12 +208,21 @@ export default function QuizScreen() {
         </View>
       ) : null}
 
+      {/* Partial results notice */}
+      {phase === 'partial' && (
+        <View style={[styles.card, { backgroundColor: roles.surface, borderColor: roles.border }]}>
+          <AppText variant="sm" tone="muted">
+            {questions.length} of 3 questions were usable.
+          </AppText>
+        </View>
+      )}
+
       {/* Quiz: active question */}
-      {phase === 'quiz' && q && !isDone ? (
+      {(phase === 'quiz' || phase === 'partial') && q && !isDone ? (
         <>
           {/* Progress */}
           <AppText variant="sm" tone="muted">
-            Question {currentQ + 1} of {quiz!.questions.length}
+            Question {currentQ + 1} of {questions.length}
           </AppText>
 
           {/* Question */}
@@ -254,7 +272,7 @@ export default function QuizScreen() {
           {/* Next / Finish */}
           {currentAnswer?.chosen !== null ? (
             <Button
-              label={currentQ < quiz!.questions.length - 1 ? 'Next Question' : 'See Score'}
+              label={currentQ < questions.length - 1 ? 'Next Question' : 'See Score'}
               variant="primary"
               onPress={next}
               style={styles.mt2}
@@ -264,23 +282,23 @@ export default function QuizScreen() {
       ) : null}
 
       {/* Quiz: summary */}
-      {phase === 'quiz' && isDone && quiz ? (
+      {(phase === 'quiz' || phase === 'partial') && isDone && questions.length > 0 ? (
         <>
           <View style={[styles.scoreBanner, { backgroundColor: roles.accentTint, borderColor: roles.accent }]}>
             <AppText variant="display" tone="accent">
-              {score} / {quiz.questions.length}
+              {score} / {questions.length}
             </AppText>
             <AppText tone="soft">
-              {score === quiz.questions.length
+              {score === questions.length
                 ? 'Perfect!'
-                : score >= Math.ceil(quiz.questions.length / 2)
+                : score >= Math.ceil(questions.length / 2)
                 ? 'Good job!'
                 : 'Keep studying!'}
             </AppText>
           </View>
 
           {/* Review all questions */}
-          {quiz.questions.map((qq, i) => {
+          {questions.map((qq, i) => {
             const chosen = answers[i]?.chosen;
             const correct = chosen === qq.answer;
             return (

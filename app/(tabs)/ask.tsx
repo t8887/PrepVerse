@@ -16,8 +16,8 @@ import type { Embedder } from '../../src/ai/embeddingJob';
 import { loadGenerator } from '../../src/ai/ExecuTorchGenerator';
 import type { Generator } from '../../src/ai/ExecuTorchGenerator';
 import { retrieve, type AnswerCard, type NoteForPrompt } from '../../src/ai/retrieval';
-import { buildPrompt } from '../../src/ai/prompt';
-import { parseCitations, isNotInNotes, lowCoverage } from '../../src/ai/citations';
+import { buildAskPrompt as buildPrompt } from '../../src/ai/prompts/ask';
+import { parseCitations, isNotInNotes, lowCoverage, stripMetaOpeners } from '../../src/ai/citations';
 import { gapsRepo, askRepo } from '../../src/db/repositories';
 import type { GapRow } from '../../src/db/repositories';
 import { useDbState } from '../../src/db/DbProvider';
@@ -414,7 +414,8 @@ export default function AskScreen() {
         abort.signal,
       );
 
-      const finalText = genResult.text || streamed;
+      const rawText = genResult.text || streamed;
+      const finalText = isNotInNotes(rawText) ? rawText : stripMetaOpeners(rawText);
       const nin = isNotInNotes(finalText);
       const rawCits = parseCitations(finalText, notes.length);
       const richCits: RichCitation[] = rawCits.flatMap((c) => {

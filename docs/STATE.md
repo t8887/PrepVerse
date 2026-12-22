@@ -2,6 +2,7 @@
 
 ## FIX-04 Log
 
+- 2026-12-22 · FIX-04-T09 · Ask and Quiz corrections: system prompt via initialMessages (B12/D-107), paragraph-level lowCoverage + stripMetaOpeners (B13), dedup retrieval sources (B14), line-format quiz parser streaming partial results (B15); quiz.ts removes JSON format → Q:/A)/B)/C)/D)/Correct:/Why: line format with parseLineQuestion + parseLineQuestions; citations.ts normalizes trailing citations before sentence split; ExecuTorchGenerator reloads session on system-prompt change; ask.tsx applies stripMetaOpeners before display; src/ai/prompts/ask.ts new module; typecheck 0 errors, lint 0 errors, 1167 tests pass, check:tokens ok · ON-DEVICE ACCEPTANCE: Ask screen → ask question → verify answer has no "Based on the notes..." prefix; Quiz screen → generate quiz → verify 3 questions appear; partial (< 3) shows "X of 3 usable"
 - 2026-12-22 · FIX-04-T08 · speakable.ts pure module + expo-speech standard voice + Kokoro chunk streaming (B16, B17, B18; buildSpeakable drops mermaid/code/tables/emoji; splitToSentences for sentence highlighting; standard voice uses Speech.speak/stop; natural voice uses AudioContext PCM streaming; D-106 expo-speech pause limitation; 17 new architecture gate tests); typecheck 0 errors, lint 0 errors, 1130 tests pass, check:tokens ok · ON-DEVICE ACCEPTANCE: Listen screen → switch to Standard voice → Play → verify audio plays; Pause → verify silence; tap Play again → verify restarts; switch to Natural voice → Play → verify Kokoro streams; both themes
 
 ## FIX-03 Log

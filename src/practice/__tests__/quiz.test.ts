@@ -1,12 +1,36 @@
-import { buildQuizPrompt, parseQuizResponse } from '../quiz';
+import { buildQuizPrompt, parseLineQuestion, parseLineQuestions } from '../quiz';
 
-const VALID_RESPONSE = JSON.stringify({
-  questions: [
-    { q: 'What is a closure?', options: ['A', 'B', 'C', 'D'], answer: 0, why: 'Closures capture scope [1].' },
-    { q: 'When does a closure form?', options: ['W', 'X', 'Y', 'Z'], answer: 2, why: 'At function definition [1].' },
-    { q: 'What do closures enable?', options: ['P', 'Q', 'R', 'S'], answer: 1, why: 'Private state [1].' },
-  ],
-});
+const VALID_LINE_BLOCK = `Q: What is a closure?
+A) A function that runs immediately
+B) A function that captures outer scope variables
+C) A loop control statement
+D) A type of promise
+Correct: B
+Why: Closures capture the lexical environment at the time of function definition [1].`;
+
+const VALID_LINE_RESPONSE = `Q: What is a closure?
+A) A function that runs immediately
+B) A function that captures outer scope variables
+C) A loop control statement
+D) A type of promise
+Correct: B
+Why: Closures capture the lexical environment at the time of function definition [1].
+
+Q: When does a closure form?
+A) At function call
+B) At module load
+C) At function definition
+D) At garbage collection
+Correct: C
+Why: The closure is created when the function is defined, not when it is called [1].
+
+Q: What do closures enable?
+A) Private state
+B) Faster execution
+C) Multiple inheritance
+D) Lazy evaluation
+Correct: A
+Why: Closures allow data privacy by encapsulating variables in an outer function scope [1].`;
 
 // ─── buildQuizPrompt ──────────────────────────────────────────────────────────
 
@@ -21,89 +45,104 @@ describe('buildQuizPrompt', () => {
     expect(req.user).toContain('JS › closures');
   });
 
-  it('system prompt asks for JSON output only', () => {
+  it('system prompt asks for Q: A) B) C) D) Correct: Why: format', () => {
     const req = buildQuizPrompt('some text', 'some label');
-    expect(req.system.toLowerCase()).toContain('json');
+    expect(req.system).toContain('Q:');
+    expect(req.system).toContain('Correct:');
+    expect(req.system).toContain('Why:');
   });
 
-  it('system prompt describes the expected schema fields', () => {
+  it('system prompt does not ask for JSON', () => {
     const req = buildQuizPrompt('some text', 'some label');
-    expect(req.system).toContain('"q"');
-    expect(req.system).toContain('"options"');
-    expect(req.system).toContain('"answer"');
-    expect(req.system).toContain('"why"');
+    expect(req.system.toLowerCase()).not.toContain('json');
   });
 
   it('allows enough tokens for 3 questions', () => {
     const req = buildQuizPrompt('some text', 'some label');
-    expect(req.maxNewTokens).toBeGreaterThanOrEqual(400);
-  });
-
-  it('uses low temperature for deterministic JSON', () => {
-    const req = buildQuizPrompt('some text', 'some label');
-    expect(req.temperature).toBeLessThanOrEqual(0.3);
+    expect(req.maxNewTokens).toBeGreaterThanOrEqual(360);
   });
 });
 
-// ─── parseQuizResponse ────────────────────────────────────────────────────────
+// ─── parseLineQuestion ────────────────────────────────────────────────────────
 
-describe('parseQuizResponse', () => {
-  it('parses a valid JSON response', () => {
-    const result = parseQuizResponse(VALID_RESPONSE);
+describe('parseLineQuestion', () => {
+  it('parses a valid line-format question', () => {
+    const result = parseLineQuestion(VALID_LINE_BLOCK);
     expect(result).not.toBeNull();
-    expect(result?.questions).toHaveLength(3);
+    expect(result?.q).toBe('What is a closure?');
+    expect(result?.options).toHaveLength(4);
+    expect(result?.answer).toBe(1); // B = index 1
+    expect(result?.why).toContain('definition');
   });
 
-  it('returns null for empty string', () => {
-    expect(parseQuizResponse('')).toBeNull();
+  it('maps A→0, B→1, C→2, D→3', () => {
+    const a = parseLineQuestion(VALID_LINE_BLOCK.replace('Correct: B', 'Correct: A'));
+    expect(a?.answer).toBe(0);
+    const c = parseLineQuestion(VALID_LINE_BLOCK.replace('Correct: B', 'Correct: C'));
+    expect(c?.answer).toBe(2);
+    const d = parseLineQuestion(VALID_LINE_BLOCK.replace('Correct: B', 'Correct: D'));
+    expect(d?.answer).toBe(3);
   });
 
-  it('returns null for plain text (no JSON)', () => {
-    expect(parseQuizResponse('Here are some questions about closures.')).toBeNull();
+  it('returns null when Q: is missing', () => {
+    const noQ = VALID_LINE_BLOCK.replace('Q: What is a closure?', '');
+    expect(parseLineQuestion(noQ)).toBeNull();
   });
 
-  it('returns null when questions array is missing', () => {
-    expect(parseQuizResponse(JSON.stringify({ foo: [] }))).toBeNull();
+  it('returns null when fewer than 4 options', () => {
+    const noD = VALID_LINE_BLOCK.replace('D) A type of promise\n', '');
+    expect(parseLineQuestion(noD)).toBeNull();
   });
 
-  it('returns null when a question has fewer than 4 options', () => {
-    const bad = { questions: [{ q: 'Q', options: ['A', 'B', 'C'], answer: 0, why: 'w' }] };
-    expect(parseQuizResponse(JSON.stringify(bad))).toBeNull();
+  it('returns null when Correct: is missing', () => {
+    const noCorrect = VALID_LINE_BLOCK.replace('Correct: B', '');
+    expect(parseLineQuestion(noCorrect)).toBeNull();
   });
 
-  it('returns null when answer index is out of range', () => {
-    const bad = { questions: [{ q: 'Q', options: ['A', 'B', 'C', 'D'], answer: 5, why: 'w' }] };
-    expect(parseQuizResponse(JSON.stringify(bad))).toBeNull();
+  it('returns null when Why: is missing', () => {
+    const noWhy = VALID_LINE_BLOCK.replace(/Why:.*/, '');
+    expect(parseLineQuestion(noWhy)).toBeNull();
   });
 
-  it('returns null when questions array is empty', () => {
-    expect(parseQuizResponse(JSON.stringify({ questions: [] }))).toBeNull();
+  it('handles extra whitespace around fields', () => {
+    const padded = VALID_LINE_BLOCK.replace('Q:', 'Q: ').replace('Correct: B', 'Correct:  B ');
+    expect(parseLineQuestion(padded)).not.toBeNull();
+  });
+});
+
+// ─── parseLineQuestions ───────────────────────────────────────────────────────
+
+describe('parseLineQuestions', () => {
+  it('parses 3 questions from a full response', () => {
+    const result = parseLineQuestions(VALID_LINE_RESPONSE);
+    expect(result).toHaveLength(3);
   });
 
-  it('extracts JSON from markdown code fence', () => {
-    const fenced = `\`\`\`json\n${VALID_RESPONSE}\n\`\`\``;
-    const result = parseQuizResponse(fenced);
-    expect(result).not.toBeNull();
-    expect(result?.questions).toHaveLength(3);
+  it('returns partial results when only 1 of 3 is complete', () => {
+    // Only the first question block is complete; the rest is garbage
+    const partial = VALID_LINE_BLOCK + '\n\nQ: Incomplete question\nA) only one option';
+    const result = parseLineQuestions(partial);
+    expect(result).toHaveLength(1);
   });
 
-  it('extracts JSON when prefixed with preamble text', () => {
-    const prefixed = `Here are your questions:\n${VALID_RESPONSE}`;
-    const result = parseQuizResponse(prefixed);
-    expect(result).not.toBeNull();
+  it('returns empty array for garbage output', () => {
+    expect(parseLineQuestions('Here are some questions about closures.')).toHaveLength(0);
   });
 
-  it('validates question fields correctly', () => {
-    const result = parseQuizResponse(VALID_RESPONSE);
-    const q = result?.questions[0];
-    expect(q?.q).toBe('What is a closure?');
-    expect(q?.options).toHaveLength(4);
-    expect(q?.answer).toBe(0);
-    expect(q?.why).toContain('[1]');
+  it('returns empty array for empty string', () => {
+    expect(parseLineQuestions('')).toHaveLength(0);
   });
 
-  it('returns null when any required field is missing', () => {
-    const bad = { questions: [{ q: 'Q', options: ['A', 'B', 'C', 'D'] }] };
-    expect(parseQuizResponse(JSON.stringify(bad))).toBeNull();
+  it('each parsed question has options array of length 4', () => {
+    const result = parseLineQuestions(VALID_LINE_RESPONSE);
+    for (const q of result) {
+      expect(q.options).toHaveLength(4);
+    }
+  });
+
+  it('handles model output with preamble before first Q:', () => {
+    const withPreamble = `Sure, here are 3 questions:\n\n${VALID_LINE_RESPONSE}`;
+    const result = parseLineQuestions(withPreamble);
+    expect(result).toHaveLength(3);
   });
 });

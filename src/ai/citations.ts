@@ -44,17 +44,52 @@ export function isNotInNotes(text: string): boolean {
 /**
  * Returns true when fewer than half of the sentences in the answer carry
  * a citation reference, indicating low source coverage.
+ * A paragraph-level citation at the end of a paragraph covers all its sentences.
  */
 export function lowCoverage(text: string): boolean {
   const trimmed = text.trim();
   if (!trimmed) return false;
 
-  // Split on sentence-ending punctuation followed by whitespace or end of string.
-  const sentences = trimmed.split(/(?<=[.!?])\s+/).filter(Boolean);
-  if (sentences.length === 0) return false;
+  const paragraphs = trimmed.split(/\n\n+/).filter(Boolean);
+  let totalSentences = 0;
+  let citedSentences = 0;
 
-  // Use the non-global regex to avoid lastIndex side-effects across filter iterations.
-  const withCitation = sentences.filter((s) => CITATION_TEST_RE.test(s));
+  for (const para of paragraphs) {
+    // Attach trailing citations to their preceding sentence so they don't
+    // become standalone fragments: "Three. [1]" → "Three.[1]"
+    const normalized = para.replace(/([.!?])\s+(\[\d+(?:\s*,\s*\d+)*\])/g, '$1$2');
+    const sents = normalized.split(/(?<=[.!?])\s+/).filter(Boolean);
+    totalSentences += sents.length;
+    citedSentences += sents.filter((s) => CITATION_TEST_RE.test(s)).length;
+  }
 
-  return withCitation.length / sentences.length < 0.5;
+  if (totalSentences === 0) return false;
+  return citedSentences / totalSentences < 0.5;
+}
+
+// Patterns for openers that restate the question ("The question asks..."): strip whole first sentence.
+const QUESTION_RESTATE_RE =
+  /^the question (asks|is asking|requires|wants)[^.!?]*[.!?]\s*/i;
+
+// Patterns for source-attribution openers ("Based on the notes, ..."): strip up to first comma.
+const SOURCE_ATTR_RE =
+  /^(based on|according to|from|looking at)\s+(the|your|my|these)\s+(provided |given )?notes?[^,]*,\s*/i;
+
+// Pattern for "The notes say/state/indicate/show..." openers: strip up to comma.
+const NOTES_SAY_RE =
+  /^the\s+(provided |given )?notes?\s+(say|state|indicate|mention|show|tell us)[^,]*,\s*/i;
+
+/**
+ * Strips a meta opener from the beginning of an answer, then trims.
+ * Returns the original text if no opener is found.
+ * Pure function — no React Native imports.
+ */
+export function stripMetaOpeners(text: string): string {
+  for (const re of [QUESTION_RESTATE_RE, SOURCE_ATTR_RE, NOTES_SAY_RE]) {
+    const stripped = text.replace(re, '').replace(/^[,.:;\s]+/, '').trim();
+    if (stripped && stripped !== text) {
+      return stripped;
+    }
+  }
+  return text;
 }
