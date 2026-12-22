@@ -36,3 +36,5 @@ export { missionRepo } from './mission';
 export type { PrereqEdge, MissionFile } from './mission';
 export { storiesRepo } from './stories';
 export type { StoryRow, StoryFields } from './stories';
+export { inboxRepo } from './inbox';
+export type { InboxRow } from './inbox';

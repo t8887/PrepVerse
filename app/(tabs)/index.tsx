@@ -273,6 +273,18 @@ export default function Today() {
         </View>
       </SectionCard>
 
+      {/* Inbox */}
+      <SectionCard title="Inbox">
+        <View style={styles.reviewRow}>
+          <AppText tone="soft">Text and links shared from other apps.</AppText>
+          <Button
+            label="Open"
+            variant="ghost"
+            onPress={() => router.push('/inbox' as never)}
+          />
+        </View>
+      </SectionCard>
+
       {/* Last sync */}
       <SectionCard title="Sync">
         {data.syncedCommit ? (

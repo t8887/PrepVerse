@@ -1,6 +1,7 @@
 import type { Db } from './Db';
 import { init001 } from './migrations/001_init';
 import { init002 } from './migrations/002_recent_searches';
+import { init003 } from './migrations/003_inbox';
 
 /** One schema step; `sql` may hold several statements. */
 export interface Migration {
@@ -13,6 +14,7 @@ export interface Migration {
 export const MIGRATIONS: Migration[] = [
   { version: 1, name: 'init', sql: init001 },
   { version: 2, name: 'recent_searches', sql: init002 },
+  { version: 3, name: 'inbox', sql: init003 },
 ];
 
 async function currentVersion(db: Db): Promise<number> {
