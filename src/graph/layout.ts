@@ -32,6 +32,10 @@ const CANVAS_SIZE = 2000;
 const CLUSTER_RADIUS = 100;
 const ITERATIONS = 200;
 const GRAVITY = 0.06;
+/** Minimum centre-to-centre distance for collision repulsion (canvas px). */
+const COLLISION_DIST = 24;
+/** Padding after normalization so nodes don't touch edges. */
+const NORMALIZE_MARGIN = 60;
 
 /** Assign each folder a grid cluster center across the canvas. */
 function clusterCenters(folders: string[]): Map<string, [number, number]> {
@@ -97,7 +101,7 @@ export function computeLayout(inputNodes: InputNode[], inputEdges: InputEdge[]):
   for (let iter = 0; iter < ITERATIONS; iter++) {
     const temp = (1 - iter / ITERATIONS) * (k * 0.4);
 
-    // Repulsive forces between all pairs
+    // Repulsive forces between all pairs (including collision boost)
     for (let i = 0; i < n; i++) {
       vx[i] = 0;
       vy[i] = 0;
@@ -106,7 +110,11 @@ export function computeLayout(inputNodes: InputNode[], inputEdges: InputEdge[]):
         const dx = x[i]! - x[j]!;
         const dy = y[i]! - y[j]!;
         const d = Math.sqrt(dx * dx + dy * dy) || 0.01;
-        const f = (k * k) / d;
+        let f = (k * k) / d;
+        // Extra collision force when nodes are too close
+        if (d < COLLISION_DIST) {
+          f += k * (COLLISION_DIST - d) / d;
+        }
         vx[i]! += (dx / d) * f;
         vy[i]! += (dy / d) * f;
       }
@@ -133,13 +141,32 @@ export function computeLayout(inputNodes: InputNode[], inputEdges: InputEdge[]):
       vy[i]! += (cy - y[i]!) * GRAVITY;
     });
 
-    // Apply velocities clamped to temperature
+    // Apply velocities clamped to temperature (no hard boundary — normalize after)
     for (let i = 0; i < n; i++) {
       const speed = Math.sqrt(vx[i]! * vx[i]! + vy[i]! * vy[i]!) || 0.01;
       const factor = Math.min(speed, temp) / speed;
-      x[i] = Math.max(10, Math.min(CANVAS_SIZE - 10, x[i]! + vx[i]! * factor));
-      y[i] = Math.max(10, Math.min(CANVAS_SIZE - 10, y[i]! + vy[i]! * factor));
+      x[i] = x[i]! + vx[i]! * factor;
+      y[i] = y[i]! + vy[i]! * factor;
     }
+  }
+
+  // Normalize positions to fill [NORMALIZE_MARGIN, CANVAS_SIZE - NORMALIZE_MARGIN]
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (let i = 0; i < n; i++) {
+    if (x[i]! < minX) minX = x[i]!;
+    if (x[i]! > maxX) maxX = x[i]!;
+    if (y[i]! < minY) minY = y[i]!;
+    if (y[i]! > maxY) maxY = y[i]!;
+  }
+  const usable = CANVAS_SIZE - 2 * NORMALIZE_MARGIN;
+  const rangeX = Math.max(1, maxX - minX);
+  const rangeY = Math.max(1, maxY - minY);
+  const normScale = Math.min(usable / rangeX, usable / rangeY);
+  const offX = NORMALIZE_MARGIN + (usable - rangeX * normScale) / 2 - minX * normScale;
+  const offY = NORMALIZE_MARGIN + (usable - rangeY * normScale) / 2 - minY * normScale;
+  for (let i = 0; i < n; i++) {
+    x[i] = x[i]! * normScale + offX;
+    y[i] = y[i]! * normScale + offY;
   }
 
   const nodes: LayoutNode[] = inputNodes.map((node, i) => ({

@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, useWindowDimensions, View } from 'react-native';
-import Animated, { useSharedValue, useAnimatedStyle } from 'react-native-reanimated';
+import { ActivityIndicator, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import Animated, { useSharedValue, useAnimatedStyle, useAnimatedReaction, runOnJS } from 'react-native-reanimated';
 import {
   GestureDetector,
   usePanGesture,
@@ -33,6 +33,8 @@ const MAX_SCALE = 4;
 const NODE_R = 10;
 const HIT_SCREEN_PX = 36;
 const LABEL_MAX = 18;
+/** Show note labels only above this zoom level (screen px ≥ 11 sp). */
+const LABEL_ZOOM_THRESHOLD = 0.4;
 
 /** Domain → palette color (cycling through a fixed set, no hex literals). */
 const DOMAIN_PALETTE = [
@@ -81,16 +83,27 @@ function truncate(s: string, max: number): string {
 
 // ─── graph canvas ─────────────────────────────────────────────────────────────
 
-function GraphCanvas({ layout }: { layout: GraphLayout }) {
+interface GraphCanvasProps {
+  layout: GraphLayout;
+  domainColors: Map<string, string>;
+  showLabels: boolean;
+}
+
+function GraphCanvas({ layout, domainColors, showLabels }: GraphCanvasProps) {
   const { roles } = useTheme();
-  const domainColors = useMemo(() => {
-    const m = new Map<string, string>();
+
+  // Compute domain centroids for cluster labels
+  const domainCentroids = useMemo(() => {
+    const acc = new Map<string, { sx: number; sy: number; count: number }>();
     for (const node of layout.nodes) {
-      if (!m.has(node.domain)) {
-        m.set(node.domain, DOMAIN_PALETTE[m.size % DOMAIN_PALETTE.length]!);
-      }
+      const cur = acc.get(node.domain) ?? { sx: 0, sy: 0, count: 0 };
+      acc.set(node.domain, { sx: cur.sx + node.x, sy: cur.sy + node.y, count: cur.count + 1 });
     }
-    return m;
+    const result = new Map<string, { x: number; y: number; label: string }>();
+    for (const [domain, { sx, sy, count }] of acc) {
+      result.set(domain, { x: sx / count, y: sy / count, label: domain });
+    }
+    return result;
   }, [layout.nodes]);
 
   return (
@@ -139,6 +152,22 @@ function GraphCanvas({ layout }: { layout: GraphLayout }) {
         );
       })}
 
+      {/* Domain cluster labels (always visible) */}
+      {Array.from(domainCentroids.entries()).map(([domain, pos]) => (
+        <SvgText
+          key={`dl-${domain}`}
+          x={pos.x}
+          y={pos.y}
+          fontSize={28}
+          fill={domainColors.get(domain) ?? DOMAIN_PALETTE[0]!}
+          fillOpacity={0.4}
+          textAnchor="middle"
+          fontWeight="bold"
+        >
+          {truncate(domain, 16)}
+        </SvgText>
+      ))}
+
       {/* Nodes */}
       {layout.nodes.map((node) => {
         const fill = domainColors.get(node.domain) ?? DOMAIN_PALETTE[0]!;
@@ -154,15 +183,18 @@ function GraphCanvas({ layout }: { layout: GraphLayout }) {
               stroke={roles.border}
               strokeWidth={1}
             />
-            <SvgText
-              x={node.x}
-              y={node.y + NODE_R + 11}
-              fontSize={9}
-              fill={roles.textMuted}
-              textAnchor="middle"
-            >
-              {label}
-            </SvgText>
+            {/* Note labels: only shown above LABEL_ZOOM_THRESHOLD */}
+            {showLabels ? (
+              <SvgText
+                x={node.x}
+                y={node.y + NODE_R + 13}
+                fontSize={11}
+                fill={roles.textMuted}
+                textAnchor="middle"
+              >
+                {label}
+              </SvgText>
+            ) : null}
           </G>
         );
       })}
@@ -183,6 +215,8 @@ export default function GraphScreen() {
 
   const [layout, setLayout] = useState<GraphLayout | null>(null);
   const [loading, setLoading] = useState(true);
+  const [showLabels, setShowLabels] = useState(false);
+  const [showLegend, setShowLegend] = useState(false);
 
   // ── transform shared values ──────────────────────────────────────────────
   const translateX = useSharedValue(0);
@@ -197,6 +231,44 @@ export default function GraphScreen() {
   const savedFY = useSharedValue(0);
 
   const layoutRef = useRef<GraphLayout | null>(null);
+  /** Stored fit-to-screen values so the Fit button can restore them. */
+  const fitValuesRef = useRef({ tx: 0, ty: 0, s: 1 });
+
+  // ── domain colors ────────────────────────────────────────────────────────
+  const domainColors = useMemo(() => {
+    const m = new Map<string, string>();
+    if (!layout) return m;
+    for (const node of layout.nodes) {
+      if (!m.has(node.domain)) {
+        m.set(node.domain, DOMAIN_PALETTE[m.size % DOMAIN_PALETTE.length]!);
+      }
+    }
+    return m;
+  }, [layout]);
+
+  // ── label zoom reaction ──────────────────────────────────────────────────
+  useAnimatedReaction(
+    () => scale.value,
+    (s) => { runOnJS(setShowLabels)(s >= LABEL_ZOOM_THRESHOLD); },
+  );
+
+  // ── fit-to-screen helper ─────────────────────────────────────────────────
+  const fitView = useCallback((parsed: GraphLayout) => {
+    const headerH = insets.top + 48;
+    const availH = screenH - headerH;
+    const fitScale = clamp(
+      Math.min((screenW * 0.95) / parsed.width, (availH * 0.95) / parsed.height),
+      MIN_SCALE,
+      MAX_SCALE,
+    );
+    // Centre within the canvas area (which starts below the header)
+    const tx = (screenW - parsed.width * fitScale) / 2;
+    const ty = (availH - parsed.height * fitScale) / 2;
+    fitValuesRef.current = { tx, ty, s: fitScale };
+    translateX.value = tx;
+    translateY.value = ty;
+    scale.value = fitScale;
+  }, [insets.top, screenW, screenH, translateX, translateY, scale]);
 
   // ── load layout ──────────────────────────────────────────────────────────
   const loadLayout = useCallback(async () => {
@@ -226,21 +298,11 @@ export default function GraphScreen() {
       layoutStorage.set(cacheKey, JSON.stringify(parsed));
     }
 
-    // Set initial viewport to fit the whole graph
-    const availH = screenH - insets.top - 48; // minus header
-    const fitScale = clamp(
-      Math.min(screenW * 0.95 / parsed.width, availH * 0.95 / parsed.height),
-      MIN_SCALE,
-      MAX_SCALE,
-    );
-    translateX.value = (screenW - parsed.width * fitScale) / 2;
-    translateY.value = insets.top + 48 + (availH - parsed.height * fitScale) / 2;
-    scale.value = fitScale;
-
+    fitView(parsed);
     layoutRef.current = parsed;
     setLayout(parsed);
     setLoading(false);
-  }, [dbState, showPrivate, includeMeta, screenW, screenH, insets.top, translateX, translateY, scale]);
+  }, [dbState, showPrivate, includeMeta, fitView]);
 
   useEffect(() => {
     void loadLayout();
@@ -339,13 +401,51 @@ export default function GraphScreen() {
           </AppText>
         </View>
       ) : (
-        <GestureDetector gesture={composedGesture}>
-          <View style={styles.canvas}>
-            <Animated.View style={[{ transformOrigin: '0 0' }, animatedStyle]}>
-              <GraphCanvas layout={layout} />
-            </Animated.View>
-          </View>
-        </GestureDetector>
+        <View style={styles.canvasWrapper}>
+          <GestureDetector gesture={composedGesture}>
+            <View style={styles.canvas}>
+              <Animated.View style={[{ transformOrigin: '0 0' }, animatedStyle]}>
+                <GraphCanvas layout={layout} domainColors={domainColors} showLabels={showLabels} />
+              </Animated.View>
+            </View>
+          </GestureDetector>
+
+          {/* Fit button */}
+          <Pressable
+            onPress={() => {
+              if (layoutRef.current) fitView(layoutRef.current);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Fit graph to screen"
+            style={[styles.fitBtn, { backgroundColor: roles.surface, borderColor: roles.border }]}
+          >
+            <AppText variant="sm" tone="accent">Fit</AppText>
+          </Pressable>
+
+          {/* Legend toggle */}
+          <Pressable
+            onPress={() => setShowLegend((v) => !v)}
+            accessibilityRole="button"
+            accessibilityLabel="Toggle legend"
+            style={[styles.legendBtn, { backgroundColor: roles.surface, borderColor: roles.border }]}
+          >
+            <AppText variant="sm" tone="accent">Legend</AppText>
+          </Pressable>
+
+          {/* Legend panel */}
+          {showLegend ? (
+            <View style={[styles.legendPanel, { backgroundColor: roles.surface, borderColor: roles.border }]}>
+              {Array.from(domainColors.entries()).map(([domain, color]) => (
+                <View key={domain} style={styles.legendRow}>
+                  <View style={[styles.legendDot, { backgroundColor: color }]} />
+                  <AppText variant="sm" numberOfLines={1} style={{ flex: 1 }}>
+                    {domain}
+                  </AppText>
+                </View>
+              ))}
+            </View>
+          ) : null}
+        </View>
       )}
     </View>
   );
@@ -360,6 +460,45 @@ const styles = StyleSheet.create({
     paddingBottom: space[3],
     borderBottomWidth: 1,
   },
+  canvasWrapper: { flex: 1 },
   canvas: { flex: 1, overflow: 'hidden' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  fitBtn: {
+    position: 'absolute',
+    bottom: space[8],
+    right: space[4],
+    borderRadius: 20,
+    borderWidth: 1,
+    paddingHorizontal: space[4],
+    paddingVertical: space[2],
+  },
+  legendBtn: {
+    position: 'absolute',
+    bottom: space[8],
+    left: space[4],
+    borderRadius: 20,
+    borderWidth: 1,
+    paddingHorizontal: space[4],
+    paddingVertical: space[2],
+  },
+  legendPanel: {
+    position: 'absolute',
+    bottom: space[16],
+    left: space[4],
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: space[3],
+    gap: space[2],
+    maxWidth: 200,
+  },
+  legendRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space[2],
+  },
+  legendDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+  },
 });
