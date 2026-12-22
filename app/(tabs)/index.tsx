@@ -24,7 +24,9 @@ import { scheduleReminder, cancelReminder } from '../../src/notifications/remind
 import { useSettings } from '../../src/settings/settingsStore';
 import { radius, space } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
-import { ActionRow, AppText, Button, Heatmap, IconButton } from '../../src/ui';
+import { goalFraction } from '../../src/game/goals';
+import { levelForXP } from '../../src/game/levels';
+import { ActionRow, AppText, Button, Heatmap, IconButton, ProgressRing } from '../../src/ui';
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
@@ -72,6 +74,7 @@ interface TodayData {
   syncedAt: string | null;
   streak: number;
   totalXP: number;
+  todayXP: number;
   dueCount: number;
   heatmap: Record<string, ActivityDay>;
 }
@@ -121,9 +124,12 @@ export default function Today() {
       };
     }
 
+    const todayKey = toISTDate(now);
+    const todayXP = heatmapData[todayKey]?.xp ?? 0;
+
     setData({
       lastNote, dailyCard: card, syncedCommit: synced, syncedAt,
-      streak, totalXP, dueCount, heatmap: heatmapData,
+      streak, totalXP, todayXP, dueCount, heatmap: heatmapData,
     });
     setShowAnswer(false);
 
@@ -187,7 +193,7 @@ export default function Today() {
         </IconButton>
       </View>
 
-      {/* Streak + XP */}
+      {/* Streak + XP + Daily goal ring */}
       <SectionCard title="Progress">
         <View style={styles.statsRow}>
           <View style={styles.statItem}>
@@ -197,7 +203,16 @@ export default function Today() {
           <View style={[styles.statDivider, { backgroundColor: roles.border }]} />
           <View style={styles.statItem}>
             <AppText variant="title">{data.totalXP}</AppText>
-            <AppText variant="label" tone="muted">total XP</AppText>
+            <AppText variant="label" tone="muted">total XP · Lv {levelForXP(data.totalXP)}</AppText>
+          </View>
+          <View style={[styles.statDivider, { backgroundColor: roles.border }]} />
+          <View style={styles.statItem}>
+            <ProgressRing
+              ratio={goalFraction(data.todayXP, settings.dailyGoal)}
+              size={40}
+              strokeWidth={4}
+            />
+            <AppText variant="label" tone="muted">{data.todayXP}/{settings.dailyGoal} XP</AppText>
           </View>
         </View>
         <Heatmap data={data.heatmap} weeks={26} />

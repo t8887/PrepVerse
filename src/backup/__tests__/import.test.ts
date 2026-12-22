@@ -15,6 +15,10 @@ const SETTINGS = {
   reminderHour: 20,
   reminderMinute: 30,
   reminderDays: [] as number[],
+  gameSounds: false,
+  gameHaptics: true,
+  gameAnimations: true,
+  dailyGoal: 30 as 30,
 };
 
 test('export → erase → import restores the same counts', async () => {

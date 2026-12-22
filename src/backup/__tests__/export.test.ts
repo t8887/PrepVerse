@@ -15,6 +15,10 @@ const SETTINGS = {
   reminderHour: 20,
   reminderMinute: 30,
   reminderDays: [] as number[],
+  gameSounds: false,
+  gameHaptics: true,
+  gameAnimations: true,
+  dailyGoal: 30 as 30,
 };
 
 test('buildBackup produces a schema-valid object', async () => {

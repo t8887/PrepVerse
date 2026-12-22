@@ -11,6 +11,7 @@ export async function buildBackup(db: Db, settings: Settings): Promise<Backup> {
   const [
     progress, cardStates, reviewLogs, bookmarks, highlights,
     gaps, activity, stories, askThreads, askMessages,
+    achievements, xpEvents,
   ] = await Promise.all([
     db.all(`SELECT path, last_opened_at, read_pct, last_anchor FROM progress`),
     db.all(`SELECT card_id, due, stability, difficulty, elapsed_days, scheduled_days, reps, lapses, state, last_review FROM card_state`),
@@ -22,6 +23,8 @@ export async function buildBackup(db: Db, settings: Settings): Promise<Backup> {
     db.all(`SELECT id, title, star_s, star_t, star_a, star_r, metrics, tags, updated_at FROM stories`),
     db.all(`SELECT id, title, created_at FROM ask_threads`),
     db.all(`SELECT id, thread_id, role, text, citations, model_id, created_at FROM ask_messages`),
+    db.all(`SELECT id, unlocked_at FROM achievements`),
+    db.all(`SELECT id, amount, source, day, earned_at FROM xp_events`),
   ]);
 
   return {
@@ -38,6 +41,8 @@ export async function buildBackup(db: Db, settings: Settings): Promise<Backup> {
     stories: stories as Backup['stories'],
     askThreads: askThreads as Backup['askThreads'],
     askMessages: askMessages as Backup['askMessages'],
+    achievements: achievements as Backup['achievements'],
+    xpEvents: xpEvents as Backup['xpEvents'],
     settings: {
       theme: settings.theme,
       showPrivate: settings.showPrivate,
@@ -47,6 +52,10 @@ export async function buildBackup(db: Db, settings: Settings): Promise<Backup> {
       defaultGenerator: settings.defaultGenerator,
       includeMeta: settings.includeMeta,
       allowMobileDataDownloads: settings.allowMobileDataDownloads,
+      gameSounds: settings.gameSounds,
+      gameHaptics: settings.gameHaptics,
+      gameAnimations: settings.gameAnimations,
+      dailyGoal: settings.dailyGoal,
     },
   };
 }

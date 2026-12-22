@@ -38,3 +38,5 @@ export { storiesRepo } from './stories';
 export type { StoryRow, StoryFields } from './stories';
 export { inboxRepo } from './inbox';
 export type { InboxRow } from './inbox';
+export { gameRepo } from './game';
+export type { AchievementRow, XpEventRow } from './game';

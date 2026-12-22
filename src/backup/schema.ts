@@ -88,6 +88,19 @@ const AskMessageRow = z.object({
   created_at: z.string(),
 });
 
+const AchievementBackupRow = z.object({
+  id: z.string(),
+  unlocked_at: z.number(),
+});
+
+const XpEventBackupRow = z.object({
+  id: z.number(),
+  amount: z.number(),
+  source: z.string(),
+  day: z.string(),
+  earned_at: z.number(),
+});
+
 const SettingsRow = z.object({
   theme: z.enum(['system', 'dark', 'light', 'comic']),
   showPrivate: z.boolean(),
@@ -97,6 +110,10 @@ const SettingsRow = z.object({
   defaultGenerator: z.string().nullable(),
   includeMeta: z.boolean(),
   allowMobileDataDownloads: z.boolean(),
+  gameSounds: z.boolean().optional(),
+  gameHaptics: z.boolean().optional(),
+  gameAnimations: z.boolean().optional(),
+  dailyGoal: z.number().optional(),
 });
 
 // ─── top-level schema ─────────────────────────────────────────────────────────
@@ -116,6 +133,8 @@ export const BackupSchema = z.object({
   stories: z.array(StoryRow),
   askThreads: z.array(AskThreadRow),
   askMessages: z.array(AskMessageRow),
+  achievements: z.array(AchievementBackupRow).optional(),
+  xpEvents: z.array(XpEventBackupRow).optional(),
   settings: SettingsRow,
 });
 

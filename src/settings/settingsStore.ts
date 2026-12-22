@@ -30,6 +30,14 @@ export interface Settings {
   reminderMinute: number;
   /** Days of week to send the reminder: 0=Sun..6=Sat. Empty means every day. */
   reminderDays: number[];
+  /** Gamification: play sounds on events (default off — user switches on manually). */
+  gameSounds: boolean;
+  /** Gamification: haptic feedback on events (default on). */
+  gameHaptics: boolean;
+  /** Gamification: show animations (default on). */
+  gameAnimations: boolean;
+  /** Daily XP goal (15 · 30 · 50 · 80). */
+  dailyGoal: 15 | 30 | 50 | 80;
 }
 
 const defaults: Settings = {
@@ -43,6 +51,10 @@ const defaults: Settings = {
   allowMobileDataDownloads: false,
   reminderEnabled: false,
   reminderHour: 20,
+  gameSounds: false,
+  gameHaptics: true,
+  gameAnimations: true,
+  dailyGoal: 30,
   reminderMinute: 30,
   reminderDays: [],
 };

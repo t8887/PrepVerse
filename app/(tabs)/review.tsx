@@ -22,6 +22,7 @@ import { useDbState } from '../../src/db/DbProvider';
 import { useSettings } from '../../src/settings/settingsStore';
 import { toISTDate } from '../../src/review/streak';
 import { xpForRating } from '../../src/review/xp';
+import { incrementCombo, comboBonus } from '../../src/game/combo';
 import { renderFragment } from '../../src/render/template';
 import { fontFamily, radius, space } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
@@ -151,6 +152,10 @@ interface SessionState {
   index: number;
   phase: Phase;
   rated: number;
+  correct: number;
+  sessionXP: number;
+  combo: number;
+  maxCombo: number;
   nextDue: string | null;
   undoEntry: UndoEntry | null;
   fullAnswerHtml: string | null;
@@ -169,7 +174,8 @@ export default function Review() {
 
   const [sess, setSess] = useState<SessionState>({
     items: [], index: 0, phase: 'loading',
-    rated: 0, nextDue: null, undoEntry: null, fullAnswerHtml: null,
+    rated: 0, correct: 0, sessionXP: 0, combo: 0, maxCombo: 0,
+    nextDue: null, undoEntry: null, fullAnswerHtml: null,
   });
   const [weakSpotMode, setWeakSpotMode] = useState(false);
   const [focusedDomain, setFocusedDomain] = useState<string | null>(null);
@@ -203,7 +209,7 @@ export default function Review() {
 
     if (ordered.length === 0) {
       const nd = await reviewRepo.nextDue(db, now);
-      setSess({ items: [], index: 0, phase: 'empty', rated: 0, nextDue: nd, undoEntry: null, fullAnswerHtml: null });
+      setSess({ items: [], index: 0, phase: 'empty', rated: 0, correct: 0, sessionXP: 0, combo: 0, maxCombo: 0, nextDue: nd, undoEntry: null, fullAnswerHtml: null });
       return;
     }
 
@@ -217,7 +223,7 @@ export default function Review() {
       }),
     );
 
-    setSess({ items, index: 0, phase: 'front', rated: 0, nextDue: null, undoEntry: null, fullAnswerHtml: null });
+    setSess({ items, index: 0, phase: 'front', rated: 0, correct: 0, sessionXP: 0, combo: 0, maxCombo: 0, nextDue: null, undoEntry: null, fullAnswerHtml: null });
   }, [dbState, newCardsPerDay, showPrivate, weakSpotMode]);
 
   useFocusEffect(useCallback(() => { void load(); }, [load]));
@@ -243,9 +249,13 @@ export default function Review() {
     const fsrsCard = toFsrsCard(item.currentState, now);
     const record = scheduler.next(fsrsCard, now, grade);
     const day = toISTDate(now);
+    const baseXP = xpForRating(grade);
+    const newCombo = incrementCombo(sess.combo, grade);
+    const bonus = comboBonus(newCombo);
+    const totalXP = baseXP + bonus;
     const [logId] = await Promise.all([
       reviewRepo.save(db, item.queueCard.id, record),
-      activityRepo.record(db, day, xpForRating(grade)),
+      activityRepo.record(db, day, totalXP),
     ]);
 
     const undoEntry: UndoEntry = {
@@ -256,11 +266,16 @@ export default function Review() {
 
     const nextIndex = sess.index + 1;
     const done = nextIndex >= sess.items.length;
+    const isGoodOrEasy = grade === 3 || grade === 4;
     setSess((s) => ({
       ...s,
       index: done ? s.index : nextIndex,
       phase: done ? 'done' : 'front',
       rated: s.rated + 1,
+      correct: s.correct + (isGoodOrEasy ? 1 : 0),
+      sessionXP: s.sessionXP + totalXP,
+      combo: newCombo,
+      maxCombo: Math.max(s.maxCombo, newCombo),
       undoEntry,
       fullAnswerHtml: null,
     }));
@@ -347,14 +362,33 @@ export default function Review() {
   }
 
   if (sess.phase === 'done') {
+    const accuracy = sess.rated > 0 ? Math.round((sess.correct / sess.rated) * 100) : 0;
     return (
       <View style={[styles.screen, { backgroundColor: roles.bg, paddingTop: padTop }]}>
         <AppText variant="title" style={styles.mb4}>Review</AppText>
         <View style={[styles.card, { backgroundColor: roles.surface, borderColor: roles.border }]}>
           <AppText variant="lead">Session complete!</AppText>
-          <AppText tone="soft">
-            {sess.rated} card{sess.rated !== 1 ? 's' : ''} reviewed.
-          </AppText>
+          <View style={styles.summaryRow}>
+            <View style={styles.summaryItem}>
+              <AppText variant="title">{sess.rated}</AppText>
+              <AppText variant="label" tone="muted">cards</AppText>
+            </View>
+            <View style={[styles.statDivider, { backgroundColor: roles.border }]} />
+            <View style={styles.summaryItem}>
+              <AppText variant="title">{accuracy}%</AppText>
+              <AppText variant="label" tone="muted">accuracy</AppText>
+            </View>
+            <View style={[styles.statDivider, { backgroundColor: roles.border }]} />
+            <View style={styles.summaryItem}>
+              <AppText variant="title">+{sess.sessionXP}</AppText>
+              <AppText variant="label" tone="muted">XP</AppText>
+            </View>
+            <View style={[styles.statDivider, { backgroundColor: roles.border }]} />
+            <View style={styles.summaryItem}>
+              <AppText variant="title">{sess.maxCombo}</AppText>
+              <AppText variant="label" tone="muted">combo</AppText>
+            </View>
+          </View>
         </View>
         {sess.undoEntry ? (
           <Button label="Undo last rating" variant="ghost" onPress={() => void handleUndo()} style={styles.mt4} />
@@ -580,4 +614,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space[3],
     paddingVertical: space[2],
   },
+  summaryRow: { flexDirection: 'row', alignItems: 'center', gap: space[4] },
+  summaryItem: { alignItems: 'center', gap: 2 },
+  statDivider: { width: 1, height: 36 },
 });

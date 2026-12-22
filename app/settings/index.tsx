@@ -154,6 +154,17 @@ export default function SettingsScreen() {
         />
       </GroupCard>
 
+      {/* Gamification */}
+      <GroupLabel label="Gamification" />
+      <GroupCard>
+        <SettingsRow
+          label="Sounds, haptics & daily goal"
+          last
+          onPress={() => router.push('/settings/gamification' as never)}
+          right={<AppText tone="muted">›</AppText>}
+        />
+      </GroupCard>
+
       {/* Notifications */}
       <GroupLabel label="Notifications" />
       <GroupCard>

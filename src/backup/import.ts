@@ -34,6 +34,8 @@ export async function importBackup(db: Db, backup: Backup): Promise<BackupCounts
     await db.run("DELETE FROM cards WHERE source = 'local'");
     await db.run('DELETE FROM ask_threads');
     await db.run('DELETE FROM ask_messages');
+    await db.run('DELETE FROM achievements');
+    await db.run('DELETE FROM xp_events');
 
     for (const r of backup.progress) {
       await db.run(
@@ -108,6 +110,20 @@ export async function importBackup(db: Db, backup: Backup): Promise<BackupCounts
       );
     }
 
+    for (const r of backup.achievements ?? []) {
+      await db.run(
+        `INSERT INTO achievements(id, unlocked_at) VALUES (?, ?) ON CONFLICT(id) DO NOTHING`,
+        [r.id, r.unlocked_at],
+      );
+    }
+
+    for (const r of backup.xpEvents ?? []) {
+      await db.run(
+        `INSERT INTO xp_events(id, amount, source, day, earned_at) VALUES (?, ?, ?, ?, ?)`,
+        [r.id, r.amount, r.source, r.day, r.earned_at],
+      );
+    }
+
     await db.run('COMMIT');
   } catch (err) {
     await db.run('ROLLBACK');
@@ -142,6 +158,8 @@ export async function eraseProgress(db: Db, confirmation: string): Promise<void>
     await db.run("DELETE FROM cards WHERE source = 'local'");
     await db.run('DELETE FROM ask_threads');
     await db.run('DELETE FROM ask_messages');
+    await db.run('DELETE FROM achievements');
+    await db.run('DELETE FROM xp_events');
     await db.run('COMMIT');
   } catch (err) {
     await db.run('ROLLBACK');
