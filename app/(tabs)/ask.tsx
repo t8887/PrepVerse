@@ -166,7 +166,7 @@ function TurnRow({
                 {turn.answer}
                 {turn.streaming && (
                   <AppText variant="body" tone="muted">
-                    {' â–Œ'}
+                    {' ▌'}
                   </AppText>
                 )}
               </AppText>
@@ -257,7 +257,7 @@ function GapListRow({
 // Screen
 // ---------------------------------------------------------------------------
 
-/** Ask screen â€” full retrieval + generation pipeline with citation chips and gap list. */
+/** Ask screen — full retrieval + generation pipeline with citation chips and gap list. */
 export default function AskScreen() {
   const { roles } = useTheme();
   const router = useRouter();
@@ -383,7 +383,7 @@ export default function AskScreen() {
       prev.map((t) => (t.id === turnId ? { ...t, hasGenerator: true, streaming: true } : t)),
     );
 
-    // No notes â†’ cannot build a prompt
+    // No notes → cannot build a prompt
     if (notes.length === 0) {
       setTurns((prev) =>
         prev.map((t) =>

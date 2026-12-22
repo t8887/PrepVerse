@@ -16,7 +16,7 @@ Source: 3-minute screen recording on POCO F7, 2026-12-22.
 | T07 | Settings & Library display fixes | ✅ done | — |
 | T08 | Review today date IST fix | ✅ done | — |
 | T09 | STAR edit keyboard avoidance | ✅ done | — |
-| T10 | — | — | — |
+| T10 | ask.tsx remaining encoding artifacts | ✅ done | — |
 | T11 | — | — | — |
 | T12 | — | — | — |
 | T13 | — | — | — |
@@ -135,8 +135,20 @@ POSIX paths. Fix: prefix raw paths with `file://` before constructing `FSFile`.
 
 **Fix (B22):** Replace the import with `KeyboardAvoidingView` from `react-native-keyboard-controller` — same fix applied to the Ask screen in T03. `KeyboardProvider` is already installed at root (`_layout.tsx`) from T03.
 
+## Bugs addressed by T10
+
+| Bug | Description |
+|-----|-------------|
+| B23 | Ask: streaming cursor `▌` (U+258C) rendered as garbled `â–Œ` — same Windows-1252 encoding bug as T06, but on the streaming cursor character in `TurnRow` |
+| — | Ask: JSDoc comment and inline comment also contained garbled em-dash (`â€"` → `—`) and right-arrow (`â†'` → `→`), consistent fix |
+
+**Root cause (B23):** `app/(tabs)/ask.tsx` was saved with the same UTF-8-as-Latin-1 encoding issue as T06. The streaming cursor `▌` (U+258C, UTF-8 bytes E2 96 8C) was stored as the three Windows-1252 characters â–Œ. The two comment artifacts use the same misencoding for `—` (E2 80 94) and `→` (E2 86 92).
+
+**Fix (B23):** Replaced all three garbled sequences with their correct Unicode characters. Architecture gate test `app/__tests__/t10ask.test.ts` asserts the correct code points are present.
+
 ## Log
 
+- 2026-12-22 · T10 done
 - 2026-12-22 · T09 done
 - 2026-12-22 · T08 done
 - 2026-12-22 · T07 done
