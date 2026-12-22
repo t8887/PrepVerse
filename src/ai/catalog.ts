@@ -115,6 +115,16 @@ export const CATALOG: CatalogEntry[] = [
     license: 'MIT',
     source: { executorch: 'speechToText.WHISPER.EN.SMALL.XNNPACK_INT8' },
   },
+  {
+    id: 'kokoro-en-us',
+    label: 'Kokoro EN-US · text-to-speech',
+    kind: 'tts',
+    runtime: 'executorch',
+    sizeMB: 90,
+    license: 'Apache-2.0',
+    isDefault: true,
+    source: { executorch: 'textToSpeech.KOKORO.EN_US.XNNPACK_FP32' },
+  },
 ];
 
 /** Benchmark result for one model, stored in MMKV. */

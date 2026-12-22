@@ -64,6 +64,7 @@ export function getExecuTorchConfig(id: string): unknown | null {
     case 'llama3.2-3b':  return models.llm.LLAMA3_2_3B.DEFAULT;
     case 'whisper-base-en':  return models.speechToText.WHISPER.EN.BASE.XNNPACK_INT8;
     case 'whisper-small-en': return models.speechToText.WHISPER.EN.SMALL.XNNPACK_INT8;
+    case 'kokoro-en-us':     return models.textToSpeech.KOKORO.EN_US.XNNPACK_FP32;
     default: return null;
   }
 }
@@ -89,6 +90,26 @@ export function pickSttModelId(
   if (small && readyFn(small)) return small.id;
   const base = stts.find(e => e.id === 'whisper-base-en');
   if (base && readyFn(base)) return base.id;
+  return null;
+}
+
+/**
+ * Returns the TTS model config for a given catalog entry id.
+ * Returns null for non-TTS entries or unknown ids.
+ */
+export function getTtsConfig(id: string): unknown | null {
+  if (id !== 'kokoro-en-us') return null;
+  return getExecuTorchConfig(id);
+}
+
+/**
+ * Picks the default TTS model id if it is downloaded, otherwise null.
+ */
+export function pickTtsModelId(
+  readyFn: (entry: CatalogEntry) => boolean,
+): string | null {
+  const tts = CATALOG.find(e => e.kind === 'tts' && e.runtime === 'executorch' && e.isDefault);
+  if (tts && readyFn(tts)) return tts.id;
   return null;
 }
 

@@ -426,6 +426,21 @@ export default function NoteScreen() {
                   } as unknown as Parameters<typeof router.push>[0]);
                 }}
               />
+              <Button
+                label="Listen"
+                variant="ghost"
+                onPress={() => {
+                  setContentsOpen(false);
+                  router.push({
+                    pathname: '/listen/[...path]',
+                    params: {
+                      path: path.split('/'),
+                      anchor: item.anchor,
+                      heading: item.text,
+                    },
+                  } as unknown as Parameters<typeof router.push>[0]);
+                }}
+              />
             </View>
           )}
         />
