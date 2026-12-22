@@ -12,7 +12,7 @@ Source: 3-minute screen recording on POCO F7, 2026-12-22.
 | T03 | Ask improvements | ✅ done | b7f97ba |
 | T04 | Listen audio (react-native-audio-api) | ✅ done | ee676aa |
 | T05 | Quiz/Drill end-to-end | ✅ done | — |
-| T06 | — | — | — |
+| T06 | Ask encoding artifacts | ✅ done | — |
 | T07 | — | — | — |
 | T08 | — | — | — |
 | T09 | — | — | — |
@@ -88,8 +88,21 @@ POSIX paths. Fix: prefix raw paths with `file://` before constructing `FSFile`.
 
 **Fix (B15):** Type the callback as `AudioStreamBuffer` from expo-audio. When `buf.sampleRate !== 16000`, apply a linear-interpolation downsample to 16 kHz before pushing to `buffersRef`.
 
+## Bugs addressed by T06
+
+| Bug | Description |
+|-----|-------------|
+| B16 | Ask: citation chips show full note path instead of last segment (`split(' â€º ')` never matches because labels use `›`) |
+| B17 | Ask: "Download a model" hint renders `â€º` instead of `›` |
+| B18 | Ask: model speed line renders `Â·` instead of `·` |
+
+**Root cause (B16–B18):** Three UTF-8 encoding artifacts in `ask.tsx` where `›` (U+203A) was saved as the garbled Latin-1 representation `â€º`, and `·` (U+00B7) as `Â·`.
+
+**Fix:** Replaced each garbled sequence with the correct Unicode character. `CitationChip` now splits on `' › '` so labels show just the last path segment (e.g. `"Section Name"` instead of `"folder/file › Section Name"`).
+
 ## Log
 
+- 2026-12-22 · T06 done
 - 2026-12-22 · T05 done
 - 2026-12-22 · T04 done
 - 2026-12-22 · T03 done

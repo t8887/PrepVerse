@@ -110,7 +110,7 @@ function CitationChip({
 }) {
   const note = notes.find((n) => n.index === citation.n);
   const label = note
-    ? `[${citation.n}] ${note.label.split(' â€º ').slice(-1)[0] ?? ''}`
+    ? `[${citation.n}] ${note.label.split(' › ').slice(-1)[0] ?? ''}`
     : `[${citation.n}]`;
   return <Chip label={label} active={false} onPress={onPress} />;
 }
@@ -152,7 +152,7 @@ function TurnRow({
       {turn.hasGenerator === false && turn.cards.length > 0 && (
         <Pressable onPress={onDownloadPress}>
           <AppText variant="sm" tone="muted" style={styles.downloadHint}>
-            Download a model to get a full answer â€º
+            Download a model to get a full answer ›
           </AppText>
         </Pressable>
       )}
@@ -196,7 +196,7 @@ function TurnRow({
               {!turn.streaming && turn.modelName && (
                 <AppText variant="sm" tone="muted">
                   {turn.modelName}
-                  {turn.tokensPerSec > 0 ? ` Â· ${turn.tokensPerSec} tok/s` : ''}
+                  {turn.tokensPerSec > 0 ? ` · ${turn.tokensPerSec} tok/s` : ''}
                 </AppText>
               )}
 
