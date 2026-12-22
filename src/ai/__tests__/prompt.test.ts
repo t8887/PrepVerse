@@ -38,10 +38,10 @@ describe('buildPrompt', () => {
     expect(user).toContain('mnc-frequently-asked');
   });
 
-  it('generation request uses temperature 0.2 and maxNewTokens 320', () => {
+  it('generation request uses temperature 0.2 and maxNewTokens 220 (T11 task profile)', () => {
     const req = buildPrompt('Q?', [makeNote(1)]);
     expect(req.temperature).toBe(0.2);
-    expect(req.maxNewTokens).toBe(320);
+    expect(req.maxNewTokens).toBe(220);
   });
 
   it('notes are ordered by their 1-based index in the user message', () => {

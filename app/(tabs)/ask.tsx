@@ -18,6 +18,12 @@ import type { Generator } from '../../src/ai/ExecuTorchGenerator';
 import { retrieve, type AnswerCard, type NoteForPrompt } from '../../src/ai/retrieval';
 import { buildAskPrompt as buildPrompt } from '../../src/ai/prompts/ask';
 import { parseCitations, isNotInNotes, lowCoverage, stripMetaOpeners } from '../../src/ai/citations';
+import {
+  shouldSkipModel,
+  cutTrailingSentence,
+  validateCitations as filterCitations,
+  buildSpeedLabel,
+} from '../../src/ai/guardrails';
 import { gapsRepo, askRepo } from '../../src/db/repositories';
 import type { GapRow } from '../../src/db/repositories';
 import { useDbState } from '../../src/db/DbProvider';
@@ -52,6 +58,7 @@ interface Turn {
   citations: RichCitation[];
   modelName: string;
   tokensPerSec: number;
+  speedLabel: string;
   hasGenerator: boolean | null; // null = unknown (loading)
 }
 
@@ -193,10 +200,9 @@ function TurnRow({
               )}
 
               {/* Model + speed line */}
-              {!turn.streaming && turn.modelName && (
+              {!turn.streaming && turn.speedLabel && (
                 <AppText variant="sm" tone="muted">
-                  {turn.modelName}
-                  {turn.tokensPerSec > 0 ? ` · ${turn.tokensPerSec} tok/s` : ''}
+                  {turn.speedLabel}
                 </AppText>
               )}
 
@@ -336,6 +342,7 @@ export default function AskScreen() {
         citations: [],
         modelName: '',
         tokensPerSec: 0,
+        speedLabel: '',
         hasGenerator: null,
       },
     ]);
@@ -368,6 +375,19 @@ export default function AskScreen() {
       askRepo.saveMessage(dbState.db, threadIdRef.current, 'user', q).catch(() => null);
     }
 
+    // Pre-guardrail: skip model if no useful retrieval result
+    const bestScore = cards[0]?.score ?? 0;
+    if (notes.length === 0 || shouldSkipModel(q, bestScore)) {
+      setTurns((prev) =>
+        prev.map((t) =>
+          t.id === turnId ? { ...t, hasGenerator: true, streaming: false, notInNotes: true } : t,
+        ),
+      );
+      await gapsRepo.add(dbState.db, q).catch(() => null);
+      setLoading(false);
+      return;
+    }
+
     // Load generator
     const gen = await ensureGenerator();
 
@@ -383,28 +403,19 @@ export default function AskScreen() {
       prev.map((t) => (t.id === turnId ? { ...t, hasGenerator: true, streaming: true } : t)),
     );
 
-    // No notes → cannot build a prompt
-    if (notes.length === 0) {
-      setTurns((prev) =>
-        prev.map((t) =>
-          t.id === turnId ? { ...t, streaming: false, notInNotes: true } : t,
-        ),
-      );
-      await gapsRepo.add(dbState.db, q).catch(() => null);
-      setLoading(false);
-      return;
-    }
-
     const req = buildPrompt(q, notes);
     const abort = new AbortController();
     abortRef.current = abort;
 
     let streamed = '';
+    const genStartMs = Date.now();
+    let firstTokenMs = 0;
 
     try {
       const genResult = await gen.generate(
         req,
         (token) => {
+          if (firstTokenMs === 0) firstTokenMs = Date.now() - genStartMs;
           streamed += token;
           const snap = streamed;
           setTurns((prev) =>
@@ -415,7 +426,10 @@ export default function AskScreen() {
       );
 
       const rawText = genResult.text || streamed;
-      const finalText = isNotInNotes(rawText) ? rawText : stripMetaOpeners(rawText);
+      // Post-guardrails: strip openers, cut trailing sentence, validate citations
+      const stripped = isNotInNotes(rawText) ? rawText : stripMetaOpeners(rawText);
+      const cut = isNotInNotes(stripped) ? stripped : cutTrailingSentence(stripped);
+      const finalText = filterCitations(cut, notes.length);
       const nin = isNotInNotes(finalText);
       const rawCits = parseCitations(finalText, notes.length);
       const richCits: RichCitation[] = rawCits.flatMap((c) => {
@@ -427,6 +441,8 @@ export default function AskScreen() {
         genResult.tokens > 0 && genResult.ms > 0
           ? Math.round(genResult.tokens / (genResult.ms / 1000))
           : 0;
+      const ttf = firstTokenMs > 0 ? firstTokenMs : genResult.ms;
+      const speedLabel = tps > 0 ? buildSpeedLabel(gen.name, ttf, tps) : gen.name;
 
       if (nin) {
         await gapsRepo.add(dbState.db, q).catch(() => null);
@@ -457,6 +473,7 @@ export default function AskScreen() {
                 citations: richCits,
                 modelName: gen.name,
                 tokensPerSec: tps,
+                speedLabel,
               }
             : t,
         ),
@@ -570,6 +587,7 @@ export default function AskScreen() {
             <TextInput
               value={input}
               onChangeText={setInput}
+              onFocus={() => { void ensureGenerator(); }}
               onSubmitEditing={handleAsk}
               placeholder="Ask anything about your notes…"
               placeholderTextColor={String(roles.textMuted)}

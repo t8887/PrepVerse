@@ -24,8 +24,15 @@ describe('Ask screen — encoding artifacts (T06)', () => {
     expect(askSrc).toMatch('›');
   });
 
-  it('model speed line uses · not Â·', () => {
+  it('model speed line uses · not Â· (now in buildSpeedLabel)', () => {
+    // The · was moved to src/ai/guardrails.ts (buildSpeedLabel) in T11.
+    // Verify ask.tsx has no mojibake and that guardrails.ts has the real character.
     expect(askSrc).not.toMatch('Â·');
-    expect(askSrc).toMatch('·');
+    const guardSrc = fs.readFileSync(
+      path.join(__dirname, '../../src/ai/guardrails.ts'),
+      'utf8',
+    );
+    expect(guardSrc).not.toMatch('Â·');
+    expect(guardSrc).toMatch('·');
   });
 });
