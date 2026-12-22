@@ -92,11 +92,11 @@ POSIX paths. Fix: prefix raw paths with `file://` before constructing `FSFile`.
 
 | Bug | Description |
 |-----|-------------|
-| B16 | Ask: citation chips show full note path instead of last segment (`split(' â€º ')` never matches because labels use `›`) |
-| B17 | Ask: "Download a model" hint renders `â€º` instead of `›` |
-| B18 | Ask: model speed line renders `Â·` instead of `·` |
+| B16 | Ask: citation chips show full note path instead of last segment (`split(' › ')` never matches because labels use `›`) |
+| B17 | Ask: "Download a model" hint renders `›` instead of `›` |
+| B18 | Ask: model speed line renders `·` instead of `·` |
 
-**Root cause (B16–B18):** Three UTF-8 encoding artifacts in `ask.tsx` where `›` (U+203A) was saved as the garbled Latin-1 representation `â€º`, and `·` (U+00B7) as `Â·`.
+**Root cause (B16–B18):** Three UTF-8 encoding artifacts in `ask.tsx` where `›` (U+203A) was saved as the garbled Latin-1 representation `›`, and `·` (U+00B7) as `·`.
 
 **Fix:** Replaced each garbled sequence with the correct Unicode character. `CitationChip` now splits on `' › '` so labels show just the last path segment (e.g. `"Section Name"` instead of `"folder/file › Section Name"`).
 
@@ -139,10 +139,10 @@ POSIX paths. Fix: prefix raw paths with `file://` before constructing `FSFile`.
 
 | Bug | Description |
 |-----|-------------|
-| B23 | Ask: streaming cursor `▌` (U+258C) rendered as garbled `â–Œ` — same Windows-1252 encoding bug as T06, but on the streaming cursor character in `TurnRow` |
-| — | Ask: JSDoc comment and inline comment also contained garbled em-dash (`â€"` → `—`) and right-arrow (`â†'` → `→`), consistent fix |
+| B23 | Ask: streaming cursor `▌` (U+258C) rendered as garbled `▌` — same Windows-1252 encoding bug as T06, but on the streaming cursor character in `TurnRow` |
+| — | Ask: JSDoc comment and inline comment also contained garbled em-dash (`�"` → `—`) and right-arrow (`�'` → `→`), consistent fix |
 
-**Root cause (B23):** `app/(tabs)/ask.tsx` was saved with the same UTF-8-as-Latin-1 encoding issue as T06. The streaming cursor `▌` (U+258C, UTF-8 bytes E2 96 8C) was stored as the three Windows-1252 characters â–Œ. The two comment artifacts use the same misencoding for `—` (E2 80 94) and `→` (E2 86 92).
+**Root cause (B23):** `app/(tabs)/ask.tsx` was saved with the same UTF-8-as-Latin-1 encoding issue as T06. The streaming cursor `▌` (U+258C, UTF-8 bytes E2 96 8C) was stored as the three Windows-1252 characters ▌. The two comment artifacts use the same misencoding for `—` (E2 80 94) and `→` (E2 86 92).
 
 **Fix (B23):** Replaced all three garbled sequences with their correct Unicode characters. Architecture gate test `app/__tests__/t10ask.test.ts` asserts the correct code points are present.
 

@@ -25,7 +25,8 @@ import { xpForRating } from '../../src/review/xp';
 import { renderFragment } from '../../src/render/template';
 import { fontFamily, radius, space } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
-import { AppText, Button, IconButton, MonoLabel, Sheet, Tag } from '../../src/ui';
+import { isPointerAnswer } from '../../src/render/inlineMarkdown';
+import { AppText, Button, IconButton, InlineMarkdown, MonoLabel, Sheet, Tag } from '../../src/ui';
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
@@ -424,10 +425,34 @@ export default function Review() {
           <>
             <View style={[styles.card, { backgroundColor: roles.surfaceRaised, borderColor: roles.border }]}>
               <AppText variant="label" tone="muted">Answer</AppText>
-              <AppText style={styles.answerText}>
-                {item.cardRow.short_answer_md ?? item.cardRow.answer_md}
-              </AppText>
-              {item.cardRow.short_answer_md ? (
+              {(() => {
+                const answerText = item.cardRow.short_answer_md ?? item.cardRow.answer_md;
+                if (isPointerAnswer(answerText)) {
+                  return (
+                    <>
+                      <AppText tone="muted" style={styles.answerText}>{answerText}</AppText>
+                      <Pressable
+                        onPress={() =>
+                          router.push({
+                            pathname: '/note/[...path]',
+                            params: { path: item.queueCard.path.split('/') },
+                          })
+                        }
+                        accessibilityRole="button"
+                        accessibilityLabel="Open source section"
+                        style={({ pressed }) => [
+                          styles.fullAnswerBtn,
+                          { borderColor: roles.border, opacity: pressed ? 0.7 : 1 },
+                        ]}
+                      >
+                        <AppText tone="accent">Open section</AppText>
+                      </Pressable>
+                    </>
+                  );
+                }
+                return <InlineMarkdown md={answerText} />;
+              })()}
+              {item.cardRow.short_answer_md && !isPointerAnswer(item.cardRow.short_answer_md) ? (
                 <Pressable
                   onPress={handleFullAnswer}
                   accessibilityRole="button"

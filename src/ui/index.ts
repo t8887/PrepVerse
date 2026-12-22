@@ -18,3 +18,4 @@ export { ProgressRing } from './ProgressRing';
 export { DotGrid } from './DotGrid';
 export { ActionRow } from './ActionRow';
 export { ScreenHeader } from './ScreenHeader';
+export { InlineMarkdown } from './InlineMarkdown';

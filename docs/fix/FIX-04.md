@@ -10,9 +10,9 @@ Phone not connected — tasks marked `code done · phone pending` until verified
 |------|-------|--------|--------|
 | T01 | Today rows and Inbox (B01, B02) | code done · phone pending | 27c9465 |
 | T02 | Reader header and Contents (B03, B04) | code done · phone pending | 3476d42 |
-| T03 | Models screen (B06, B07) | code done · phone pending | — |
-| T04 | One screen frame (B08, B09, B10) | todo | — |
-| T05 | Graph (B11) | todo | — |
+| T03 | Models screen (B06, B07) | code done · phone pending | 8b7beb7 |
+| T04 | One screen frame (B08, B09, B10) | code done · phone pending | 1f30b0d |
+| T05 | Graph (B11) | code done · phone pending | 86a05ad |
 | T06 | Clean card text (B19, B20, mojibake) | todo | — |
 | T07 | Listen screen layout (B05) | todo | — |
 | T08 | Listen that starts fast (B16, B17, B18) | todo | — |
