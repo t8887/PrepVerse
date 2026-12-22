@@ -18,7 +18,7 @@ Source: 3-minute screen recording on POCO F7, 2026-12-22.
 | T09 | STAR edit keyboard avoidance | ✅ done | — |
 | T10 | ask.tsx remaining encoding artifacts | ✅ done | — |
 | T11 | Heatmap IST date keys | ✅ done | — |
-| T12 | — | — | — |
+| T12 | IST date fixes: countToday SQL, backup filename, heatmap cutoff | ✅ done | — |
 | T13 | — | — | — |
 | T14 | — | — | — |
 | T15 | — | — | — |
@@ -159,8 +159,25 @@ POSIX paths. Fix: prefix raw paths with `file://` before constructing `FSFile`.
 
 **Fix (B25):** Removed the dead `dowOffset` variable. The column layout already works without it (array slicing into 7-day columns).
 
+## Bugs addressed by T12
+
+| Bug | Description |
+|-----|-------------|
+| B26 | Review: `reviewRepo.countToday` used `date(rl.reviewed_at)` (UTC) compared against IST `today` — reviews between midnight IST and 5:30 AM IST were not counted, so the new-card daily limit didn't reset at IST midnight |
+| B27 | Backup: export filename date computed with `new Date().toISOString().slice(0, 10)` (UTC) — during midnight-5:30 IST window filename showed previous day |
+| B28 | Activity: `activityRepo.heatmap` cutoff was UTC (`toISOString().slice(0, 10)`) but activity days are stored as IST — could include one extra historical day at left boundary |
+
+**Root cause (B26–B28):** Same UTC/IST date mismatch as B21/B24. `review_log.reviewed_at` stores UTC ISO timestamps; SQLite's `date()` without a timezone modifier extracts the UTC calendar day. Activity days are stored as IST date strings via `toISTDate`. Two more raw `new Date().toISOString().slice(0, 10)` calls outside the already-fixed screens.
+
+**Fix (B26):** `date(rl.reviewed_at, '+330 minutes')` — SQLite datetime modifier shifts UTC to IST (+5:30 = +330 min) before extracting the date, matching the IST `today` parameter.
+
+**Fix (B27):** `toISTDate(new Date())` imported from `src/review/streak` — backup filename now uses the IST calendar date.
+
+**Fix (B28):** `toISTDate(new Date(Date.now() - weeks * 7 * 86_400_000))` — cutoff now in IST to match activity row keys.
+
 ## Log
 
+- 2026-12-22 · T12 done
 - 2026-12-22 · T11 done
 - 2026-12-22 · T10 done
 - 2026-12-22 · T09 done

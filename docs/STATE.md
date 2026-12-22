@@ -2,6 +2,7 @@
 
 ## FIX-03 Log
 
+- 2026-12-22 · FIX-03-T12 · IST date fixes: countToday SQL +330 min (B26), backup filename (B27), heatmap cutoff (B28); 1027 tests pass
 - 2026-12-22 · FIX-03-T11 · Heatmap IST date keys (B24: Heatmap generated day keys as UTC dates — activityRepo.heatmap keys by IST date — today's cell showed empty midnight-IST to 5:30AM-IST; fixed by shifting +19800000 ms before slice; B25: removed unused dowOffset variable; 3 new tests); typecheck 0 errors, lint 6 warnings (1 fewer), 1024 tests pass, check:tokens ok · ON-DEVICE ACCEPTANCE: Today screen heatmap — study a card just after midnight IST, verify today's cell is filled in (not empty) on the heatmap
 - 2026-12-22 · FIX-03-T10 · ask.tsx remaining encoding artifacts (B23: streaming cursor ▌ rendered as garbled â–Œ — same Windows-1252 misencoding as T06; also fixed em-dash and right-arrow in comments; 3 new tests); typecheck 0 errors, lint 0 warnings on new code, 1021 tests pass, check:tokens ok · ON-DEVICE ACCEPTANCE: Ask screen → ask a question → streaming answer shows ▌ cursor (not garbled â–Œ)
 - 2026-12-22 · FIX-03-T09 · STAR edit keyboard avoidance (B22: star/[storyId].tsx used native KeyboardAvoidingView — broken on New Architecture Android — replaced with react-native-keyboard-controller's version; 2 new tests); typecheck 0 errors, 1018 tests pass · ON-DEVICE ACCEPTANCE: STAR Stories → New → tap a multiline field → verify field stays above keyboard

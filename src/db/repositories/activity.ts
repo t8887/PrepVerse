@@ -1,3 +1,4 @@
+import { toISTDate } from '../../review/streak';
 import type { Db } from '../Db';
 
 export interface ActivityDay {
@@ -33,7 +34,7 @@ export const activityRepo = {
    * Days with no record are omitted from the map.
    */
   async heatmap(db: Db, weeks = 26): Promise<Record<string, ActivityDay>> {
-    const cutoff = new Date(Date.now() - weeks * 7 * 86_400_000).toISOString().slice(0, 10);
+    const cutoff = toISTDate(new Date(Date.now() - weeks * 7 * 86_400_000));
     const rows = await db.all<ActivityDay>(
       'SELECT day, actions, xp FROM activity WHERE day >= ? ORDER BY day ASC',
       [cutoff],

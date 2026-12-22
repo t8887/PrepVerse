@@ -40,7 +40,7 @@ export const reviewRepo = {
          CASE WHEN cs.reps <= 1 THEN 1 ELSE 0 END AS is_new
        FROM review_log rl
        JOIN card_state cs ON cs.card_id = rl.card_id
-       WHERE date(rl.reviewed_at) = ?`,
+       WHERE date(rl.reviewed_at, '+330 minutes') = ?`,
       [today],
     );
     return {

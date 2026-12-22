@@ -10,6 +10,7 @@ import { buildBackup } from '../../src/backup/export';
 import type { BackupCounts } from '../../src/backup/export';
 import { parseBackup, importBackup, eraseProgress } from '../../src/backup/import';
 import { useSettings } from '../../src/settings/settingsStore';
+import { toISTDate } from '../../src/review/streak';
 import { radius, space } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
 import { AppText, Button } from '../../src/ui';
@@ -38,7 +39,7 @@ export default function BackupScreen() {
     try {
       const backup = await buildBackup(dbState.db, settings);
       const json = JSON.stringify(backup, null, 2);
-      const date = new Date().toISOString().slice(0, 10);
+      const date = toISTDate(new Date());
       const filename = `prepverse-backup-${date}.json`;
       const file = new File(Paths.cache, filename);
       await file.write(json);
