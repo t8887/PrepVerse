@@ -10,8 +10,8 @@ Source: 3-minute screen recording on POCO F7, 2026-12-22.
 | T01 | Model store + file-existence fix + rescue + all screens | ✅ done | ad3a8cf |
 | T02 | Download survival + resume + UI | ✅ done | — |
 | T03 | Ask improvements | ✅ done | b7f97ba |
-| T04 | Listen audio (react-native-audio-api) | ✅ done | — |
-| T05 | Quiz/Drill end-to-end | — | — |
+| T04 | Listen audio (react-native-audio-api) | ✅ done | ee676aa |
+| T05 | Quiz/Drill end-to-end | ✅ done | — |
 | T06 | — | — | — |
 | T07 | — | — | — |
 | T08 | — | — | — |
@@ -73,8 +73,24 @@ POSIX paths. Fix: prefix raw paths with `file://` before constructing `FSFile`.
 
 **Fix:** Replaced expo-audio player with `react-native-audio-api`. PCM float32 data is loaded directly into an `AudioBuffer` via `createBuffer` + `copyToChannel` — no WAV write to disk. `AudioBufferSourceNode.onended` reliably fires when playback ends. `suspend()`/`resume()` handle pause/resume. Speed/voice invalidates the cached PCM and re-synthesises.
 
+## Bugs addressed by T05
+
+| Bug | Description |
+|-----|-------------|
+| B14 | Drill: `useSpeechToText` triggers Hugging Face download when no STT model is on disk (`pickWhisperConfig()` returned BASE config even when `pickSttModelId() === null`) |
+| B15 | Drill: `onBuffer` typed as `{ data: ArrayBuffer }` — ignores `buf.sampleRate`. On Android, hardware may deliver 44100/48000 Hz when 16000 Hz is requested; Whisper receives 3× too many samples and produces blank or garbled transcripts |
+
+**Root cause (B14):** `pickWhisperConfig()` fell through to `return models.speechToText.WHISPER.EN.BASE.XNNPACK_INT8` when `pickSttModelId()` returned `null`. `useSpeechToText` received a valid config and tried to download the model from Hugging Face.
+
+**Fix (B14):** Pass `{ preventLoad: !hasModel }` as the second argument to `useSpeechToText`. When no STT model is on disk, the hook skips all network activity.
+
+**Root cause (B15):** The `onBuffer` callback was typed as `(buf: { data: ArrayBuffer })` — a narrower inline type that hides the `sampleRate` field of `AudioStreamBuffer`. The raw buffer was pushed directly without checking the actual sample rate.
+
+**Fix (B15):** Type the callback as `AudioStreamBuffer` from expo-audio. When `buf.sampleRate !== 16000`, apply a linear-interpolation downsample to 16 kHz before pushing to `buffersRef`.
+
 ## Log
 
+- 2026-12-22 · T05 done
 - 2026-12-22 · T04 done
 - 2026-12-22 · T03 done
 - 2026-12-22 · T02 done

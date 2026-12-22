@@ -1,6 +1,7 @@
 /* eslint-disable react-hooks/set-state-in-effect -- async loadCard calls setState only after awaits */
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAudioStream, requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio';
+import type { AudioStreamBuffer } from 'expo-audio';
 import { useSpeechToText, models } from 'react-native-executorch';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
@@ -74,7 +75,7 @@ export default function DrillScreen() {
   const hasModel = useModelStore(s => s.pickSttModelId() !== null);
 
   // Speech-to-text hook
-  const { isReady: sttReady, transcribe, downloadProgress } = useSpeechToText(whisperConfig);
+  const { isReady: sttReady, transcribe, downloadProgress } = useSpeechToText(whisperConfig, { preventLoad: !hasModel });
 
   // Audio stream (16 kHz mono float32)
   const buffersRef = useRef<Float32Array[]>([]);
@@ -82,8 +83,24 @@ export default function DrillScreen() {
     sampleRate: 16000,
     channels: 1,
     encoding: 'float32',
-    onBuffer: useCallback((buf: { data: ArrayBuffer }) => {
-      buffersRef.current.push(new Float32Array(buf.data));
+    onBuffer: useCallback((buf: AudioStreamBuffer) => {
+      const samples = new Float32Array(buf.data);
+      if (buf.sampleRate === 16000) {
+        buffersRef.current.push(samples);
+        return;
+      }
+      // Downsample to 16 kHz with linear interpolation so Whisper gets correctly-paced audio.
+      // Android may deliver 44100 or 48000 Hz even when 16000 is requested.
+      const ratio = buf.sampleRate / 16000;
+      const outLen = Math.floor(samples.length / ratio);
+      const out = new Float32Array(outLen);
+      for (let i = 0; i < outLen; i++) {
+        const src = i * ratio;
+        const lo = Math.floor(src);
+        const frac = src - lo;
+        out[i] = samples[lo]! * (1 - frac) + (samples[Math.min(lo + 1, samples.length - 1)]! * frac);
+      }
+      buffersRef.current.push(out);
     }, []),
   });
 
