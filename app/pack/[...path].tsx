@@ -11,7 +11,7 @@ import { useDbState } from '../../src/db/DbProvider';
 import type { LinkedNote, PackCard, PackData } from '../../src/db/repositories/pack';
 import { packRepo } from '../../src/db/repositories/pack';
 import { pathFromParams } from '../../src/reader/readerUtils';
-import { radius, space } from '../../src/theme/tokens';
+import { fontSize, radius, space } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
 import { AppText, ErrorState } from '../../src/ui';
 
@@ -44,7 +44,7 @@ function NoteRow({
         hitSlop={8}
         style={[styles.checkbox, { borderColor: checked ? roles.accent : roles.border, backgroundColor: checked ? roles.accent : 'transparent' }]}
       >
-        {checked ? <AppText style={{ color: roles.onAccent, fontSize: 10, lineHeight: 14 }}>✓</AppText> : null}
+        {checked ? <AppText style={{ color: roles.onAccent, fontSize: fontSize.tag, lineHeight: 14 }}>✓</AppText> : null}
       </Pressable>
       <View style={{ flex: 1 }}>
         <AppText numberOfLines={1}>{note.title}</AppText>
@@ -82,7 +82,7 @@ function CardRow({
       <View
         style={[styles.checkbox, { borderColor: checked ? roles.accent : roles.border, backgroundColor: checked ? roles.accent : 'transparent' }]}
       >
-        {checked ? <AppText style={{ color: roles.onAccent, fontSize: 10, lineHeight: 14 }}>✓</AppText> : null}
+        {checked ? <AppText style={{ color: roles.onAccent, fontSize: fontSize.tag, lineHeight: 14 }}>✓</AppText> : null}
       </View>
       <View style={{ flex: 1 }}>
         <AppText numberOfLines={2}>{card.question}</AppText>
@@ -169,7 +169,7 @@ export default function PackScreen() {
           </AppText>
         </View>
         <View style={{ alignItems: 'flex-end' }}>
-          <AppText style={{ fontSize: 20, fontVariant: ['tabular-nums'], color: timeColor }}>
+          <AppText style={{ fontSize: fontSize.xl, fontVariant: ['tabular-nums'], color: timeColor }}>
             {formatTime(secondsLeft)}
           </AppText>
           <Pressable

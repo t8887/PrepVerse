@@ -19,7 +19,7 @@ Source: 3-minute screen recording on POCO F7, 2026-12-22.
 | T10 | ask.tsx remaining encoding artifacts | ✅ done | — |
 | T11 | Heatmap IST date keys | ✅ done | — |
 | T12 | IST date fixes: countToday SQL, backup filename, heatmap cutoff | ✅ done | — |
-| T13 | — | — | — |
+| T13 | Raw fontSize values → token references | ✅ done | — |
 | T14 | — | — | — |
 | T15 | — | — | — |
 
@@ -175,8 +175,25 @@ POSIX paths. Fix: prefix raw paths with `file://` before constructing `FSFile`.
 
 **Fix (B28):** `toISTDate(new Date(Date.now() - weeks * 7 * 86_400_000))` — cutoff now in IST to match activity row keys.
 
+## Bugs addressed by T13
+
+| Bug | Description |
+|-----|-------------|
+| B29 | Settings/index.tsx: `fontSize: 11` raw numeric value (should be `fontSize.tag`) |
+| B30 | Onboarding.tsx: `repoLabel` style `fontSize: 11` raw value (should be `fontSize.tag`) |
+| B31 | Drill/[cardId].tsx: `gapHint` style `fontSize: 12` raw value (should be `fontSize.label`) |
+| B32 | Settings/backup.tsx: `input` style `fontSize: 15` raw value (should be `fontSize.sm`) |
+| B33 | Star/[storyId].tsx: `input` style `fontSize: 16` raw value (should be `fontSize.base`) |
+| B34 | Pack/[...path].tsx: checkmark `fontSize: 10` raw value (should be `fontSize.tag`) |
+| B35 | Pack/[...path].tsx: timer `fontSize: 20` raw value (no matching token existed — added `fontSize.xl = 20`) |
+
+**Root cause (B29–B35):** Seven raw numeric `fontSize` values in app/ screens. SPEC §2 rule 6 and `check:tokens` require all sizes to come from `src/theme/tokens.ts`. Most had exact token matches; `fontSize: 20` had no match, so a new `xl: 20` token was added between `lead: 18` and `cardTitle: 24` (D-105).
+
+**Fix:** Added `fontSize.xl = 20` to `src/theme/tokens.ts`. Replaced all 7 raw values with their token references. Architecture gate tests in `app/__tests__/t13tokens.test.ts` assert no raw numeric fontSize remains in any of the 5 affected files.
+
 ## Log
 
+- 2026-12-22 · T13 done
 - 2026-12-22 · T12 done
 - 2026-12-22 · T11 done
 - 2026-12-22 · T10 done

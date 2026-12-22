@@ -11,7 +11,7 @@ import type { BackupCounts } from '../../src/backup/export';
 import { parseBackup, importBackup, eraseProgress } from '../../src/backup/import';
 import { useSettings } from '../../src/settings/settingsStore';
 import { toISTDate } from '../../src/review/streak';
-import { radius, space } from '../../src/theme/tokens';
+import { fontSize, radius, space } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
 import { AppText, Button } from '../../src/ui';
 
@@ -187,6 +187,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     paddingHorizontal: space[3],
     paddingVertical: space[2],
-    fontSize: 15,
+    fontSize: fontSize.sm,
   },
 });

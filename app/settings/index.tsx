@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSettings, updateSettings } from '../../src/settings/settingsStore';
 import { cancelReminder } from '../../src/notifications/reminder';
-import { radius, space } from '../../src/theme/tokens';
+import { fontSize, radius, space } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
 import { AppText } from '../../src/ui';
 
@@ -255,7 +255,7 @@ const styles = StyleSheet.create({
     marginTop: space[2],
     marginBottom: space[1],
     textTransform: 'uppercase',
-    fontSize: 11,
+    fontSize: fontSize.tag,
   },
   group: {
     borderRadius: radius.md,

@@ -27,7 +27,7 @@ import {
 import type { SummaryResult } from '../../src/practice/probe';
 import { xpForDrill } from '../../src/review/xp';
 import { toISTDate } from '../../src/review/streak';
-import { fontFamily, radius, space } from '../../src/theme/tokens';
+import { fontFamily, fontSize, radius, space } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
 import { AppText, Button, IconButton } from '../../src/ui';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -667,7 +667,7 @@ const styles = StyleSheet.create({
     fontFamily: fontFamily.body,
     textAlignVertical: 'top',
   },
-  gapHint: { fontSize: 12 },
+  gapHint: { fontSize: fontSize.label },
   mt2: { marginTop: space[2] },
   mt3: { marginTop: space[3] },
 });

@@ -5,7 +5,7 @@ import { useDbState } from '../src/db/DbProvider';
 import { createDeviceSyncDeps } from '../src/sync/syncRuntime';
 import type { SyncPhase } from '../src/sync/syncService';
 import { runSync } from '../src/sync/syncRunner';
-import { radius, space } from '../src/theme/tokens';
+import { fontSize, radius, space } from '../src/theme/tokens';
 import { useTheme } from '../src/theme/useTheme';
 import { AppText, Button } from '../src/ui';
 
@@ -197,7 +197,7 @@ const styles = StyleSheet.create({
     padding: space[3],
     gap: space[1],
   },
-  repoLabel: { fontSize: 11 },
+  repoLabel: { fontSize: fontSize.tag },
   repoValue: {},
   progressSection: { gap: space[2] },
   phaseLabel: { textAlign: 'center' },

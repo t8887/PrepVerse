@@ -15,7 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDbState } from '../../src/db/DbProvider';
 import { storiesRepo } from '../../src/db/repositories/stories';
 import type { StoryFields } from '../../src/db/repositories/stories';
-import { fontFamily, radius, space } from '../../src/theme/tokens';
+import { fontFamily, fontSize, radius, space } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
 import { AppText, Button, IconButton } from '../../src/ui';
 
@@ -248,7 +248,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     paddingHorizontal: space[3],
     paddingVertical: space[2],
-    fontSize: 16,
+    fontSize: fontSize.base,
     minHeight: 44,
   },
   multiline: {

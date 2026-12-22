@@ -145,6 +145,7 @@ export const fontSize = {
   base: 16,
   metricLabel: 17,
   lead: 18,
+  xl: 20,
   cardTitle: 24,
   listTitle: 24,
   wordmark: 24,
