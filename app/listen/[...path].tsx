@@ -1,16 +1,15 @@
 /* eslint-disable react-hooks/set-state-in-effect -- async loadSection calls setState only after awaits */
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useAudioPlayer } from 'expo-audio';
+import { AudioContext } from 'react-native-audio-api';
+import type { AudioBufferSourceNode } from 'react-native-audio-api';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { File as FsFile, Paths } from 'expo-file-system';
 import { chunksRepo } from '../../src/db/repositories/chunks';
 import { useDbState } from '../../src/db/DbProvider';
 import { loadTts } from '../../src/ai/KokoroTts';
 import type { TtsHandle } from '../../src/ai/KokoroTts';
 import { markdownToSpeech } from '../../src/practice/tts';
-import { float32ToWav } from '../../src/audio/wav';
 import { pathFromParams } from '../../src/reader/readerUtils';
 import { fontSize, radius, space, touchTarget } from '../../src/theme/tokens';
 import { useTheme } from '../../src/theme/useTheme';
@@ -26,6 +25,7 @@ type Phase =
   | 'ready'
   | 'synthesizing'
   | 'playing'
+  | 'paused'
   | 'error';
 
 const VOICES = ['af_heart', 'af_river', 'af_sarah', 'am_adam', 'am_michael', 'am_santa'] as const;
@@ -34,6 +34,8 @@ const DEFAULT_VOICE: Voice = 'af_heart';
 
 const SPEEDS = [0.8, 1.0, 1.2, 1.5] as const;
 type Speed = (typeof SPEEDS)[number];
+
+const TTS_SAMPLE_RATE = 24000;
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
 
@@ -77,13 +79,13 @@ export default function ListenScreen() {
   const [sectionText, setSectionText] = useState('');
   const [voice, setVoice] = useState<Voice>(DEFAULT_VOICE);
   const [speed, setSpeed] = useState<Speed>(1.0);
-  const [wavReady, setWavReady] = useState(false);
+  const [pcmReady, setPcmReady] = useState(false);
 
   const ttsRef = useRef<TtsHandle | null>(null);
   const synthAbortRef = useRef<boolean>(false);
-  const wavPathRef = useRef<string>(Paths.cache.uri + 'prepverse_tts.wav');
-
-  const player = useAudioPlayer(null);
+  const pcmDataRef = useRef<Float32Array | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const sourceNodeRef = useRef<AudioBufferSourceNode | null>(null);
 
   // ── load section text ───────────────────────────────────────────────────────
 
@@ -92,7 +94,8 @@ export default function ListenScreen() {
     const db = dbState.db;
     let cancelled = false;
     setPhase('loading');
-    setWavReady(false);
+    setPcmReady(false);
+    pcmDataRef.current = null;
 
     (async () => {
       try {
@@ -117,23 +120,39 @@ export default function ListenScreen() {
     return () => {
       cancelled = true;
       synthAbortRef.current = true;
-      player.pause();
+      stopAudio();
       ttsRef.current?.dispose();
       ttsRef.current = null;
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, anchor, dbState.status]);
 
-  // ── listen for playback end ─────────────────────────────────────────────────
+  // ── audio helpers ───────────────────────────────────────────────────────────
 
-  useEffect(() => {
-    const sub = player.addListener('playbackStatusUpdate', (status) => {
-      if (status.didJustFinish) {
-        setPhase('ready');
-      }
-    });
-    return () => sub.remove();
-  }, [player]);
+  function stopAudio() {
+    if (sourceNodeRef.current) {
+      try { sourceNodeRef.current.stop(); } catch { /* already stopped */ }
+      sourceNodeRef.current = null;
+    }
+    if (audioCtxRef.current) {
+      void audioCtxRef.current.close();
+      audioCtxRef.current = null;
+    }
+  }
+
+  function startPlayback(pcm: Float32Array) {
+    stopAudio();
+    const ctx = new AudioContext();
+    audioCtxRef.current = ctx;
+    const buffer = ctx.createBuffer(1, pcm.length, TTS_SAMPLE_RATE);
+    buffer.copyToChannel(pcm as Float32Array<ArrayBuffer>, 0);
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(ctx.destination);
+    source.onended = () => setPhase('ready');
+    source.start(0);
+    sourceNodeRef.current = source;
+  }
 
   // ── synthesize and play ─────────────────────────────────────────────────────
 
@@ -147,14 +166,9 @@ export default function ListenScreen() {
       const pcm = await collectChunks(gen);
       if (synthAbortRef.current) return;
 
-      const wavBuffer = float32ToWav(pcm, 24000);
-      const file = new FsFile(wavPathRef.current);
-      await file.write(new Uint8Array(wavBuffer));
-      if (synthAbortRef.current) return;
-
-      setWavReady(true);
-      player.replace(wavPathRef.current);
-      player.play();
+      pcmDataRef.current = pcm;
+      setPcmReady(true);
+      startPlayback(pcm);
       setPhase('playing');
     } catch (e) {
       if (!synthAbortRef.current) {
@@ -162,46 +176,54 @@ export default function ListenScreen() {
         setPhase('error');
       }
     }
-  }, [player, sectionText, speed, voice]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sectionText, speed, voice]);
 
   const handlePause = useCallback(() => {
     if (phase === 'playing') {
-      player.pause();
-      setPhase('ready');
+      void audioCtxRef.current?.suspend();
+      setPhase('paused');
     } else if (phase === 'synthesizing') {
       synthAbortRef.current = true;
       ttsRef.current?.stop();
       setPhase('ready');
     }
-  }, [player, phase]);
+  }, [phase]);
 
   const handleResume = useCallback(() => {
-    if (wavReady) {
-      player.play();
+    if (phase === 'paused') {
+      void audioCtxRef.current?.resume();
+      setPhase('playing');
+    } else if (pcmReady && pcmDataRef.current) {
+      startPlayback(pcmDataRef.current);
       setPhase('playing');
     } else {
       void handlePlay();
     }
-  }, [player, wavReady, handlePlay]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, pcmReady, handlePlay]);
 
   const cycleSpeed = useCallback(() => {
     const idx = SPEEDS.indexOf(speed);
     const next = SPEEDS[(idx + 1) % SPEEDS.length] as Speed;
     setSpeed(next);
-    // Invalidate cached WAV so the next play re-synthesises at the new speed.
-    setWavReady(false);
-    player.pause();
-    if (phase === 'playing') setPhase('ready');
-  }, [speed, player, phase]);
+    // Invalidate cached PCM so the next play re-synthesises at the new speed.
+    setPcmReady(false);
+    pcmDataRef.current = null;
+    stopAudio();
+    if (phase === 'playing' || phase === 'paused') setPhase('ready');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [speed, phase]);
 
   const cycleVoice = useCallback(() => {
     const idx = VOICES.indexOf(voice);
     const next = VOICES[(idx + 1) % VOICES.length] as Voice;
     setVoice(next);
-    setWavReady(false);
-    player.pause();
-    if (phase === 'playing') setPhase('ready');
-  }, [voice, player, phase]);
+    setPcmReady(false);
+    pcmDataRef.current = null;
+    stopAudio();
+    if (phase === 'playing' || phase === 'paused') setPhase('ready');
+  }, [voice, phase]);
 
   // ── render ──────────────────────────────────────────────────────────────────
 
@@ -219,6 +241,7 @@ export default function ListenScreen() {
   const isLoading = phase === 'loading';
   const isSynth = phase === 'synthesizing';
   const isPlaying = phase === 'playing';
+  const isPaused = phase === 'paused';
 
   return (
     <View
@@ -261,7 +284,7 @@ export default function ListenScreen() {
       )}
 
       {/* Controls */}
-      {(phase === 'ready' || isSynth || isPlaying) && (
+      {(phase === 'ready' || isSynth || isPlaying || isPaused) && (
         <View style={styles.controls}>
           {/* Play / Pause */}
           <View style={styles.playRow}>
@@ -271,8 +294,8 @@ export default function ListenScreen() {
               </IconButton>
             ) : (
               <IconButton
-                onPress={wavReady ? handleResume : handlePlay}
-                accessibilityLabel={wavReady ? 'Resume' : 'Play'}
+                onPress={isPaused ? handleResume : (pcmReady ? handleResume : handlePlay)}
+                accessibilityLabel={isPaused ? 'Resume' : (pcmReady ? 'Resume' : 'Play')}
               >
                 <Ionicons
                   name="play-circle"

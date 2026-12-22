@@ -13,4 +13,7 @@ module.exports = {
   transformIgnorePatterns,
   testMatch: ['**/__tests__/**/*.test.ts?(x)'],
   testPathIgnorePatterns: ['/node_modules/', '/android/', '/test/fixtures/full/'],
+  moduleNameMapper: {
+    '^react-native-audio-api$': '<rootDir>/node_modules/react-native-audio-api/mock',
+  },
 };

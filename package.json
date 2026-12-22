@@ -48,6 +48,7 @@
     "react-dom": "19.3.0",
     "react-native": "0.88.2",
     "react-native-android-widget": "^0.26.1",
+    "react-native-audio-api": "^1.0.2",
     "react-native-blob-util": "^0.24.13",
     "react-native-executorch": "^1.0.0",
     "react-native-gesture-handler": "~3.3.0",

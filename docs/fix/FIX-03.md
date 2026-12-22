@@ -9,8 +9,8 @@ Source: 3-minute screen recording on POCO F7, 2026-12-22.
 |------|-------|--------|--------|
 | T01 | Model store + file-existence fix + rescue + all screens | ✅ done | ad3a8cf |
 | T02 | Download survival + resume + UI | ✅ done | — |
-| T03 | Ask improvements | ✅ done | — |
-| T04 | Listen audio (react-native-audio-api) | — | — |
+| T03 | Ask improvements | ✅ done | b7f97ba |
+| T04 | Listen audio (react-native-audio-api) | ✅ done | — |
 | T05 | Quiz/Drill end-to-end | — | — |
 | T06 | — | — | — |
 | T07 | — | — | — |
@@ -61,8 +61,21 @@ POSIX paths. Fix: prefix raw paths with `file://` before constructing `FSFile`.
 
 **Fix:** `react-native-keyboard-controller` v1.22.7 — `KeyboardProvider` added at root (`app/_layout.tsx`), `KeyboardAvoidingView behavior="height"` wraps the Ask segment FlatList+composer. `onContentSizeChange` on FlatList calls `scrollToEnd` while `loading` is true, keeping the stream visible.
 
+## Bugs addressed by T04
+
+| Bug | Description |
+|-----|-------------|
+| B11 | Listen → Play produces no sound (expo-audio `player.replace()` fails silently on New Architecture Android when playing the same URI path repeatedly) |
+| B12 | Speed/voice change → Play does not re-synthesise (expo-audio player caches the URI) |
+| B13 | Playback-end detection unreliable; phase never returns to 'ready' after audio finishes |
+
+**Root cause (B11–B13):** expo-audio's `useAudioPlayer` + `player.replace(sameUri)` on New Architecture silently fails to reload audio. The `playbackStatusUpdate` event subscription is unreliable. Writing a WAV file to disk then playing it via expo-audio is a brittle two-step.
+
+**Fix:** Replaced expo-audio player with `react-native-audio-api`. PCM float32 data is loaded directly into an `AudioBuffer` via `createBuffer` + `copyToChannel` — no WAV write to disk. `AudioBufferSourceNode.onended` reliably fires when playback ends. `suspend()`/`resume()` handle pause/resume. Speed/voice invalidates the cached PCM and re-synthesises.
+
 ## Log
 
+- 2026-12-22 · T04 done
 - 2026-12-22 · T03 done
 - 2026-12-22 · T02 done
 - 2026-12-22 · T01 done (commit ad3a8cf)
