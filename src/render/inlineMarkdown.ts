@@ -150,7 +150,7 @@ export function isPointerAnswer(text: string): boolean {
   const words = text.trim().split(/\s+/);
   if (words.length >= 20) return false;
   return (
-    /see\s+Â§/i.test(text) ||
+    /see\s+§/i.test(text) ||
     /see\s+above/i.test(text) ||
     /see\s+section/i.test(text) ||
     /see\s+answer\s+above/i.test(text) ||
