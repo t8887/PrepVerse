@@ -13,6 +13,7 @@ import { createEmptyCard, scheduler } from '../../src/review/scheduler';
 import type { Card, CardStateRow } from '../../src/review/scheduler';
 import { buildQueue } from '../../src/review/queue';
 import type { QueueCard } from '../../src/review/queue';
+import { buildWeakSpotQueue } from '../../src/review/weakSpot';
 import { reviewRepo } from '../../src/db/repositories/review';
 import { activityRepo } from '../../src/db/repositories/activity';
 import { cardsRepo } from '../../src/db/repositories/cards';
@@ -76,6 +77,58 @@ function toFsrsCard(state: CardStateRow | null, now: Date): Card {
   };
 }
 
+// ─── WeakSpotToggle ──────────────────────────────────────────────────────────
+
+import type { Roles } from '../../src/theme/tokens';
+
+/** Chip that shows the current weak-spot mode state and toggles it. */
+function WeakSpotToggle({
+  on,
+  domain,
+  onToggle,
+  roles,
+}: {
+  on: boolean;
+  domain: string | null;
+  onToggle: () => void;
+  roles: Roles;
+}) {
+  return (
+    <Pressable
+      onPress={onToggle}
+      accessibilityRole="button"
+      accessibilityLabel={on ? 'Disable weak-spot mode' : 'Enable weak-spot mode'}
+      style={({ pressed }) => [
+        wsStyles.chip,
+        {
+          backgroundColor: on ? roles.accentTint : roles.surface,
+          borderColor: on ? roles.accent : roles.border,
+          opacity: pressed ? 0.7 : 1,
+        },
+      ]}
+    >
+      <Ionicons name="flash" size={14} color={on ? roles.accent : roles.textMuted} />
+      <AppText variant="label" tone={on ? 'accent' : 'muted'}>
+        {on && domain ? `Weak-spot: ${domain}` : 'Weak-spot mode'}
+      </AppText>
+    </Pressable>
+  );
+}
+
+const wsStyles = StyleSheet.create({
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space[1],
+    alignSelf: 'flex-start',
+    borderWidth: 1,
+    borderRadius: radius.pill,
+    paddingHorizontal: space[3],
+    paddingVertical: space[1],
+    marginTop: space[4],
+  },
+});
+
 // ─── types ──────────────────────────────────────────────────────────────────
 
 interface SessionItem {
@@ -117,6 +170,8 @@ export default function Review() {
     items: [], index: 0, phase: 'loading',
     rated: 0, nextDue: null, undoEntry: null, fullAnswerHtml: null,
   });
+  const [weakSpotMode, setWeakSpotMode] = useState(false);
+  const [focusedDomain, setFocusedDomain] = useState<string | null>(null);
 
   // ─── load ─────────────────────────────────────────────────────────────────
 
@@ -127,18 +182,23 @@ export default function Review() {
     const now = nowRef.current;
     const today = now.toISOString().slice(0, 10);
 
-    const [queueRows, counts] = await Promise.all([
+    const [queueRows, counts, weak] = await Promise.all([
       reviewRepo.forQueue(db),
       reviewRepo.countToday(db, today),
+      weakSpotMode ? reviewRepo.weakDomain(db) : Promise.resolve(null),
     ]);
 
-    const ordered = buildQueue(queueRows, {
+    setFocusedDomain(weak);
+
+    const base = buildQueue(queueRows, {
       now, today,
       newPerDay: newCardsPerDay,
       newReviewedToday: counts.newCards,
       totalReviewedToday: counts.total,
       showPrivate,
     });
+
+    const ordered = weakSpotMode ? buildWeakSpotQueue(base, weak) : base;
 
     if (ordered.length === 0) {
       const nd = await reviewRepo.nextDue(db, now);
@@ -157,7 +217,7 @@ export default function Review() {
     );
 
     setSess({ items, index: 0, phase: 'front', rated: 0, nextDue: null, undoEntry: null, fullAnswerHtml: null });
-  }, [dbState, newCardsPerDay, showPrivate]);
+  }, [dbState, newCardsPerDay, showPrivate, weakSpotMode]);
 
   useFocusEffect(useCallback(() => { void load(); }, [load]));
 
@@ -275,6 +335,12 @@ export default function Review() {
               : 'No cards in the queue yet. Sync to load your notes.'}
           </AppText>
         </View>
+        <WeakSpotToggle
+          on={weakSpotMode}
+          domain={focusedDomain}
+          onToggle={() => { setWeakSpotMode((v) => !v); void load(); }}
+          roles={roles}
+        />
       </View>
     );
   }
@@ -293,6 +359,12 @@ export default function Review() {
           <Button label="Undo last rating" variant="ghost" onPress={() => void handleUndo()} style={styles.mt4} />
         ) : null}
         <Button label="Start another session" variant="primary" onPress={() => void load()} style={styles.mt3} />
+        <WeakSpotToggle
+          on={weakSpotMode}
+          domain={focusedDomain}
+          onToggle={() => { setWeakSpotMode((v) => !v); void load(); }}
+          roles={roles}
+        />
       </View>
     );
   }
@@ -308,6 +380,14 @@ export default function Review() {
         ]}
         keyboardShouldPersistTaps="handled"
       >
+        {/* Weak-spot banner */}
+        {weakSpotMode && focusedDomain ? (
+          <View style={[styles.weakBanner, { backgroundColor: roles.accentTint, borderColor: roles.accent }]}>
+            <Ionicons name="flash" size={14} color={roles.accent} />
+            <AppText variant="label" tone="accent">Focusing on: {focusedDomain}</AppText>
+          </View>
+        ) : null}
+
         {/* Header: title + counter + undo */}
         <View style={styles.headerRow}>
           <AppText variant="title">Review</AppText>
@@ -466,4 +546,13 @@ const styles = StyleSheet.create({
   },
   ratingLabel: { fontFamily: fontFamily.bodySemibold },
   answerWebView: { height: 380 },
+  weakBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space[1],
+    borderWidth: 1,
+    borderRadius: radius.md,
+    paddingHorizontal: space[3],
+    paddingVertical: space[2],
+  },
 });

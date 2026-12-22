@@ -136,4 +136,28 @@ export const reviewRepo = {
   async getState(db: Db, cardId: string): Promise<CardStateRow | null> {
     return db.get<CardStateRow>('SELECT * FROM card_state WHERE card_id = ?', [cardId]);
   },
+
+  /**
+   * Returns the domain with the highest lapse rate (rating=1 / total ratings) over
+   * the last `days` days, or null when no domain has at least `minReviews` ratings.
+   * Local cards (no matching files row) are excluded.
+   */
+  async weakDomain(db: Db, days = 14, minReviews = 3): Promise<string | null> {
+    const row = await db.get<{ domain: string }>(
+      `SELECT f.domain,
+         COUNT(*) AS total_reviews,
+         SUM(CASE WHEN rl.rating = 1 THEN 1 ELSE 0 END) AS lapses
+       FROM review_log rl
+       JOIN cards c ON c.id = rl.card_id
+       JOIN files f ON f.path = c.path
+       WHERE rl.reviewed_at >= datetime('now', ? || ' days')
+         AND c.is_private = 0
+       GROUP BY f.domain
+       HAVING total_reviews >= ?
+       ORDER BY (lapses * 1.0 / total_reviews) DESC
+       LIMIT 1`,
+      [`-${days}`, minReviews],
+    );
+    return row?.domain ?? null;
+  },
 };
