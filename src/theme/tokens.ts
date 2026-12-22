@@ -17,6 +17,12 @@ export const palette = {
   olive900: '#23280f',
   olive950: '#23261a',
   white: '#ffffff',
+  // Comic-book skin palette
+  comicPaper: '#f9f5eb',
+  comicSurface: '#fff9f0',
+  comicRed: '#c01f14',
+  comicRedDark: '#961712',
+  comicYellow: '#f7c948',
 } as const;
 
 /** Semantic colour roles for one theme. */
@@ -63,6 +69,29 @@ export const oliveDark: Roles = {
   accentTint: 'rgba(216,222,138,0.12)',
   gridDot: 'rgba(238,235,229,0.06)',
   shadow: 'rgba(0,0,0,0.35)',
+};
+
+/** Comic-book skin: newsprint bg, bold ink borders, vivid red accent. */
+export const comicBook: Roles = {
+  scheme: 'light',
+  bg: palette.comicPaper,
+  surface: palette.comicSurface,
+  surfaceRaised: palette.white,
+  text: palette.neutral950,
+  textSoft: palette.neutral800,
+  textMuted: palette.neutral600,
+  textFaint: palette.neutral400,
+  border: palette.neutral950,
+  borderStrong: palette.neutral950,
+  accent: palette.comicRed,
+  onAccent: palette.white,
+  brandOlive: palette.comicYellow,
+  onBrandOlive: palette.neutral950,
+  focus: palette.comicRed,
+  accentHover: palette.comicRedDark,
+  accentTint: 'rgba(192,31,20,0.10)',
+  gridDot: 'rgba(10,8,6,0.07)',
+  shadow: 'rgba(10,8,6,0.40)',
 };
 
 /** Portfolio paper (light) theme. */
@@ -134,6 +163,8 @@ export const fontFamily = {
   bodySemibold: 'InstrumentSans-SemiBold',
   mono: 'GeistMono-Regular',
   monoMedium: 'GeistMono-Medium',
+  /** Display font for the comic-book skin (SIL OFL). */
+  comicDisplay: 'Bangers-Regular',
 } as const;
 /** Opacity of the big faint section number. */
 export const sectionNumberOpacity = 0.06;

@@ -7,4 +7,5 @@ export const fontAssets = {
   'InstrumentSans-SemiBold': require('../../assets/fonts/InstrumentSans-SemiBold.ttf'),
   'GeistMono-Regular': require('../../assets/fonts/GeistMono-Regular.ttf'),
   'GeistMono-Medium': require('../../assets/fonts/GeistMono-Medium.ttf'),
+  'Bangers-Regular': require('../../assets/fonts/Bangers-Regular.ttf'),
 };

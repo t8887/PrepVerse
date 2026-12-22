@@ -1,4 +1,4 @@
-import { oliveDark, paper, type Roles } from '../tokens';
+import { oliveDark, paper, comicBook, type Roles } from '../tokens';
 
 function channel(v: number): number {
   const s = v / 255;
@@ -20,6 +20,7 @@ function contrast(a: string, b: string): number {
 const themes: [string, Roles][] = [
   ['olive-dark', oliveDark],
   ['paper', paper],
+  ['comic-book', comicBook],
 ];
 
 describe.each(themes)('%s theme', (_name, t) => {
@@ -49,6 +50,17 @@ describe.each(themes)('%s theme', (_name, t) => {
   });
 });
 
-it('the two themes have the same keys', () => {
-  expect(Object.keys(oliveDark).sort()).toEqual(Object.keys(paper).sort());
+it('all three themes have the same keys', () => {
+  const sorted = Object.keys(oliveDark).sort();
+  expect(Object.keys(paper).sort()).toEqual(sorted);
+  expect(Object.keys(comicBook).sort()).toEqual(sorted);
+});
+
+it('comicBook has scheme light', () => {
+  expect(comicBook.scheme).toBe('light');
+});
+
+it('comicBook has distinct palette from paper', () => {
+  expect(comicBook.accent).not.toBe(paper.accent);
+  expect(comicBook.bg).not.toBe(paper.bg);
 });
