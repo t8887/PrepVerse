@@ -8,6 +8,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { loadEmbedder, disposeEmbedder } from '../../src/ai/ExecuTorchEmbedder';
@@ -527,7 +528,7 @@ export default function AskScreen() {
 
       {/* Ask segment */}
       {segment === 'ask' && (
-        <>
+        <KeyboardAvoidingView behavior="height" style={styles.askSegment}>
           <FlatList
             ref={listRef}
             data={turns}
@@ -543,6 +544,9 @@ export default function AskScreen() {
               />
             )}
             contentContainerStyle={styles.list}
+            onContentSizeChange={() => {
+              if (loading) listRef.current?.scrollToEnd({ animated: false });
+            }}
             ListEmptyComponent={
               <EmptyState
                 title="Ask a question"
@@ -566,7 +570,7 @@ export default function AskScreen() {
               value={input}
               onChangeText={setInput}
               onSubmitEditing={handleAsk}
-              placeholder="Ask anything about your notesâ€¦"
+              placeholder="Ask anything about your notes…"
               placeholderTextColor={String(roles.textMuted)}
               style={[
                 styles.input,
@@ -603,7 +607,7 @@ export default function AskScreen() {
               )}
             </Pressable>
           </View>
-        </>
+        </KeyboardAvoidingView>
       )}
 
       {/* Gaps segment */}
@@ -642,6 +646,7 @@ export default function AskScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  askSegment: { flex: 1 },
   header: {
     paddingHorizontal: space[4],
     paddingBottom: space[3],

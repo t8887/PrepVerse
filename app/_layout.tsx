@@ -10,6 +10,7 @@ import { useModelStore } from '../src/ai/modelStore';
 import { useDbState, DbProvider } from '../src/db/DbProvider';
 import { metaRepo } from '../src/db/repositories/meta';
 import { fontAssets } from '../src/theme/fonts';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { ThemeProvider } from '../src/theme/ThemeProvider';
 import { useTheme } from '../src/theme/useTheme';
 
@@ -80,10 +81,12 @@ export default function RootLayout() {
   }, [loaded, error]);
   if (!loaded && !error) return null;
   return (
-    <ThemeProvider>
-      <DbProvider>
-        <ThemedStack />
-      </DbProvider>
-    </ThemeProvider>
+    <KeyboardProvider>
+      <ThemeProvider>
+        <DbProvider>
+          <ThemedStack />
+        </DbProvider>
+      </ThemeProvider>
+    </KeyboardProvider>
   );
 }

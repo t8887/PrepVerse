@@ -9,7 +9,7 @@ Source: 3-minute screen recording on POCO F7, 2026-12-22.
 |------|-------|--------|--------|
 | T01 | Model store + file-existence fix + rescue + all screens | ✅ done | ad3a8cf |
 | T02 | Download survival + resume + UI | ✅ done | — |
-| T03 | Ask improvements | — | — |
+| T03 | Ask improvements | ✅ done | — |
 | T04 | Listen audio (react-native-audio-api) | — | — |
 | T05 | Quiz/Drill end-to-end | — | — |
 | T06 | — | — | — |
@@ -50,7 +50,19 @@ POSIX paths. Fix: prefix raw paths with `file://` before constructing `FSFile`.
 
 **Fix:** New singleton `src/ai/downloadManager.ts` owns the AbortControllers at module level; downloads survive navigation. Progress is forwarded exclusively through `modelStore`. Progress bar now reads `modelRecords[id].progress`. Failed-state Alert is triggered by a `useEffect` watching `modelRecords` for status transitions.
 
+## Bugs addressed by T03
+
+| Bug | Description |
+|-----|-------------|
+| B09 | Ask screen composer covered by keyboard when soft keyboard opens |
+| B10 | FlatList does not auto-scroll during streaming; user must manually scroll to see new tokens |
+
+**Root cause (B09):** No keyboard-avoidance wrapper on the Ask screen. React Native's built-in `KeyboardAvoidingView` with `behavior="padding"` mis-measures keyboard height with New Architecture enabled.
+
+**Fix:** `react-native-keyboard-controller` v1.22.7 — `KeyboardProvider` added at root (`app/_layout.tsx`), `KeyboardAvoidingView behavior="height"` wraps the Ask segment FlatList+composer. `onContentSizeChange` on FlatList calls `scrollToEnd` while `loading` is true, keeping the stream visible.
+
 ## Log
 
+- 2026-12-22 · T03 done
 - 2026-12-22 · T02 done
 - 2026-12-22 · T01 done (commit ad3a8cf)
